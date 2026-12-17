@@ -71,10 +71,10 @@
           <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             송폼 분석기
             <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
-              AI 방송실 헬퍼
+              OCR 방송실 헬퍼
             </span>
           </h1>
-          <p class="text-xs text-slate-500 hidden sm:block">악보 이미지·PDF 업로드 → 송폼 자동 인식 → PPT/자막용 가사 정렬</p>
+          <p class="text-xs text-slate-500 hidden sm:block">악보 이미지·PDF 업로드 → 가사 OCR 인식 → 송폼대로 PPT/자막용 정렬</p>
         </div>
       </div>
 
@@ -117,7 +117,7 @@
           </p>
           <p class="text-xs text-slate-500 leading-relaxed">
             여러 장의 악보나 다중 페이지 PDF를 한 번에 올릴 수 있습니다.<br/>
-            상단에 손글씨/텍스트로 적힌 송폼(예: A-B-A-Bx3)도 인식합니다.
+            상단에 인쇄된 송폼(예: A-B-A-Bx3)도 인식합니다. 손글씨는 직접 입력해 주세요.
           </p>
         </div>
 
@@ -141,8 +141,13 @@
           <!-- Analyze Button -->
           <button id="analyze-btn" onclick="analyzeAllSheets()" disabled class="w-full py-3.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md shadow-indigo-200 disabled:shadow-none transition flex items-center justify-center gap-2 mt-1">
             <i data-lucide="wand-2" class="w-4 h-4"></i>
-            <span id="analyze-btn-text">AI 악보 분석 및 송폼 자동 정리 시작</span>
+            <span id="analyze-btn-text">악보 글자 인식(OCR) 시작</span>
           </button>
+          <div id="ocr-progress" class="hidden" role="status" aria-live="polite">
+            <div class="flex justify-between gap-2 text-[11px] text-slate-500 mb-1"><span id="ocr-progress-text">준비 중</span><span id="ocr-progress-pct" class="font-bold text-indigo-600">0%</span></div>
+            <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div id="ocr-progress-bar" class="h-full bg-indigo-600 transition-all" style="width:0%"></div></div>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">처음 한 번은 인식 모델(약 41MB)을 내려받습니다. 악보는 서버로 전송되지 않고 이 기기에서만 처리됩니다.</p>
         </div>
       </div>
 
@@ -224,7 +229,7 @@
             </div>
             <h3 class="text-base font-bold text-slate-800 mb-1">분석된 콘티 가사가 여기에 표시됩니다</h3>
             <p class="text-xs text-slate-500 max-w-md leading-relaxed mb-5">
-              왼쪽에서 찬양 악보(이미지 또는 PDF)를 업로드하고 <strong>[AI 악보 분석 및 송폼 자동 정리 시작]</strong> 버튼을 누르거나, 상단의 <strong>[샘플 테스트]</strong>를 눌러 기능을 바로 체험해 보세요.
+              왼쪽에서 찬양 악보(이미지 또는 PDF)를 업로드하고 <strong>[악보 글자 인식(OCR) 시작]</strong> 버튼을 누르거나, 상단의 <strong>[샘플 테스트]</strong>를 눌러 기능을 바로 체험해 보세요.
             </p>
             <button onclick="addManualSong()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-xs font-semibold text-slate-700 transition flex items-center gap-1.5 shadow-xs">
               <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i>
@@ -240,7 +245,7 @@
 
   <!-- Footer -->
   <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-400">
-    찬양팀 및 교회 방송실 자막·콘티 준비 도우미 · 업로드된 악보는 브라우저 내에서 처리되며 별도 저장되지 않습니다.
+    찬양팀 및 교회 방송실 자막·콘티 준비 도우미 · 악보는 이 브라우저 안에서만 처리되며 전송·저장되지 않습니다 · <a href="licenses/NOTICE.md" class="underline">오픈소스 고지</a>
   </footer>
 
   <script>
@@ -259,8 +264,6 @@
       displayMode: 'full', // 'full' or 'slide' (2-line PPT mode)
       isAnalyzing: false
     };
-
-    const apiKey = ""; // Canvas environment injects key automatically at runtime
 
     // =========================================================================
     // INITIALIZATION & EVENT LISTENERS
@@ -330,7 +333,7 @@
           const img = new Image();
           img.onload = () => {
             const canvas = document.createElement('canvas');
-            const MAX_DIM = 1800;
+            const MAX_DIM = 2600;
             let width = img.width;
             let height = img.height;
 
@@ -360,8 +363,10 @@
             });
             resolve();
           };
+          img.onerror = () => { showToast(`이미지를 열 수 없습니다: ${file.name}`, 'error'); resolve(); };
           img.src = e.target.result;
         };
+        reader.onerror = () => resolve();
         reader.readAsDataURL(file);
       });
     }
@@ -374,7 +379,8 @@
 
         for (let pageNum = 1; pageNum <= numPages; pageNum++) {
           const page = await pdf.getPage(pageNum);
-          const viewport = page.getViewport({ scale: 2.0 }); // High clarity for Korean lyrics
+          const unit = page.getViewport({ scale: 1 });
+          const viewport = page.getViewport({ scale: Math.min(4, 1750 / Math.min(unit.width, unit.height)) }); // OCR에 충분한 해상도
           const canvas = document.createElement('canvas');
           const context = canvas.getContext('2d');
           canvas.width = viewport.width;
@@ -477,6 +483,7 @@
     }
 
     function moveSheet(index, direction) {
+      flushEdits();
       const targetIndex = index + direction;
       if (targetIndex < 0 || targetIndex >= state.sheets.length) return;
       const temp = state.sheets[index];
@@ -490,6 +497,7 @@
     }
 
     function removeSheet(sheetId) {
+      flushEdits();
       state.sheets = state.sheets.filter(s => s.id !== sheetId);
       state.songs = state.songs.filter(song => song.sheetId !== sheetId);
       if (state.activeTab !== 'all' && !state.songs.some(s => s.id === state.activeTab)) {
@@ -510,29 +518,80 @@
     }
 
     // =========================================================================
-    // GEMINI API ANALYSIS (VISION + STRUCTURED OUTPUT + EXPONENTIAL BACKOFF)
+    // 브라우저 내장 OCR (PaddleOCR 한국어 모델 · Web Worker)
     // =========================================================================
-    async function fetchWithRetry(url, options, maxRetries = 5) {
-      let delay = 1000;
-      for (let attempt = 0; attempt < maxRetries; attempt++) {
-        try {
-          const response = await fetch(url, options);
-          if (response.ok) {
-            return await response.json();
-          }
-          if (response.status === 429 || response.status >= 500) {
-            await new Promise(res => setTimeout(res, delay));
-            delay *= 2;
-            continue;
-          }
-          const errText = await response.text();
-          throw new Error(`API Error (${response.status}): ${errText}`);
-        } catch (err) {
-          if (attempt === maxRetries - 1) throw err;
-          await new Promise(res => setTimeout(res, delay));
-          delay *= 2;
+    let ocrWorker = null;
+    const ocrJobs = new Map();
+
+    function showProgress(text, pct) {
+      document.getElementById('ocr-progress').classList.remove('hidden');
+      document.getElementById('ocr-progress-text').textContent = text;
+      document.getElementById('ocr-progress-pct').textContent = `${pct}%`;
+      document.getElementById('ocr-progress-bar').style.width = `${pct}%`;
+    }
+
+    function hideProgress() {
+      document.getElementById('ocr-progress').classList.add('hidden');
+    }
+
+    function getOcrWorker() {
+      if (ocrWorker) return ocrWorker;
+      ocrWorker = new Worker('ocr-worker.js', { type: 'module' });
+      ocrWorker.onmessage = ({ data }) => {
+        if (data.type === 'load') {
+          if (data.pct < 100) showProgress(data.cached ? '저장된 인식 모델 불러오는 중' : '인식 모델 내려받는 중 (처음 한 번)', data.pct);
+          else showProgress('인식 엔진 준비 중', 100);
+          return;
         }
+        if (data.type === 'progress') return showProgress(data.msg, Math.round(data.pct * 100));
+        const job = ocrJobs.get(data.id);
+        if (!job) return;
+        ocrJobs.delete(data.id);
+        data.type === 'done' ? job.resolve(data.result) : job.reject(new Error(data.message));
+      };
+      ocrWorker.onerror = (e) => {
+        const err = new Error(e.message || '이 브라우저에서 OCR 엔진을 실행할 수 없습니다. 최신 Chrome·Edge·Safari를 사용해 주세요.');
+        ocrJobs.forEach(job => job.reject(err));
+        ocrJobs.clear();
+        ocrWorker.terminate();
+        ocrWorker = null;
+      };
+      return ocrWorker;
+    }
+
+    async function recognizeSheet(sheet) {
+      const img = new Image();
+      img.src = sheet.imageDataUrl;
+      await img.decode();
+      const scale = Math.min(2, 1700 / Math.min(img.width, img.height * 0.8));
+      const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const rgba = ctx.getImageData(0, 0, w, h).data.buffer;
+      return new Promise((resolve, reject) => {
+        ocrJobs.set(sheet.id, { resolve, reject });
+        getOcrWorker().postMessage({ id: sheet.id, rgba, w, h }, [rgba]);
+      });
+    }
+
+    // 원본 줄 이미지(회색조)를 화면에 보여줄 수 있는 주소로 변환
+    function lineImageUrl({ d, w, h }) {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      const im = ctx.createImageData(w, h);
+      for (let i = 0; i < d.length; i++) {
+        im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = d[i];
+        im.data[i * 4 + 3] = 255;
       }
+      ctx.putImageData(im, 0, 0);
+      return canvas.toDataURL('image/jpeg', 0.75);
     }
 
     async function analyzeAllSheets() {
@@ -545,21 +604,31 @@
 
       let successCount = 0;
 
-      for (let i = 0; i < state.sheets.length; i++) {
-        const sheet = state.sheets[i];
-        btnText.textContent = `악보 분석 중... (${i + 1}/${state.sheets.length})`;
+      const queue = [...state.sheets];
+      const skipped = queue.filter(s => s.status === 'done').length;
+      const redo = skipped === queue.length; // 모두 끝난 상태에서 누르면 전체 다시 인식
+      for (let i = 0; i < queue.length; i++) {
+        const sheet = queue[i];
+        if (!redo && sheet.status === 'done') continue; // 이미 수정한 곡은 덮어쓰지 않음
+        if (!state.sheets.includes(sheet)) continue;
+        btnText.textContent = `글자 인식 중... (${i + 1}/${state.sheets.length})`;
         await analyzeSingleSheet(sheet.id, false);
         if (sheet.status === 'done') successCount++;
       }
 
       state.isAnalyzing = false;
       btn.disabled = false;
-      btnText.textContent = 'AI 악보 분석 및 송폼 자동 정리 시작';
+      btnText.textContent = '악보 글자 인식(OCR) 시작';
+      hideProgress();
+      flushEdits();
       renderSheetQueue();
       renderResultsWorkspace();
 
       if (successCount > 0) {
-        showToast(`총 ${successCount}곡의 송폼 및 가사 정리가 완료되었습니다!`, 'success');
+        showToast(`${successCount}곡을 인식했습니다. 원본 줄과 비교해 틀린 글자를 확인해 주세요.`, 'success');
+      } else {
+        const failed = queue.find(s => s.status === 'error');
+        if (failed) showToast(failed.errorMsg, 'error');
       }
     }
 
@@ -572,104 +641,38 @@
       renderSheetQueue();
 
       try {
-        const base64Data = sheet.imageDataUrl.split(',')[1];
-        const systemPrompt = `당신은 한국 교회 찬양팀 및 방송실 전문 악보 분석 AI입니다.
-첨부된 찬양 악보 이미지를 정밀하게 분석하여 다음 정보를 JSON으로 추출하세요:
-1. title: 악보 상단의 곡 제목
-2. artist: 작사/작곡가 또는 찬양팀 이름 (예: 어노인팅, 잔치공동체 등, 없으면 빈 문자열)
-3. songForm: 악보 최상단 또는 여백에 손글씨나 텍스트 박스로 적힌 콘티 송폼 문자열 (예: "A1,2 - B - A1,2 - B x2 - B' x2 - B'(목소리)", "A x2 - B - A x2 - B x3 - C - B x2 - TAG"). 만약 악보에 별도 콘티 송폼 메모가 없다면, 악보의 기본 구조(예: "A - B")를 적어주세요.
-4. parts: 악보에 표시된 섹션 기호(A, B, C, D, Bridge 등)별 가사 배열.
-   - 중요 규칙 1: 한 섹션 안에 1절과 2절 가사가 위아래 두 줄로 나란히 적혀 있는 경우(예: A 파트에 1절 가사와 2절 가사가 2줄로 표기됨), 반드시 "A1"과 "A2"로 분리해서 각각 온전한 가사로 추출하세요! (이때 A1에는 1절 가사만, A2에는 2절 가사만 정확히 조합합니다.)
-   - 중요 규칙 2: 도돌이표의 1번 괄호(1.)와 2번 괄호(2.)가 있는 경우, 한 번의 A 파트 흐름 안에 1번 괄호 가사와 2번 괄호 가사를 자연스럽게 이어서 포함시키세요.
-   - 중요 규칙 3: 악보 하단이나 특정 구간에 노란색 형광펜 등으로 강조되어 엔딩에서 한 줄만 따로 반복하는 구절이 있다면 "TAG"라는 파트 키로 해당 한 줄 가사를 별도 저장하세요.
-   - 중요 규칙 4: 전조(Key-up)된 파트(예: B')가 악보에 별도로 그려져 있다면 "B'" 키로 추출하고, 동일한 가사라도 정확히 기입하세요.
-   - 가사는 자막으로 쓰기 좋도록 의미 단위(2~4마디 호흡 단위)로 줄바꿈(\\n)하여 깔끔하게 정리하고, 악보의 붙임줄 하이픈(-)이나 불필요한 기호는 제거하세요.`;
-
-        const payload = {
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { text: '이 찬양 악보 이미지에서 곡 제목, 아티스트, 상단에 적힌 콘티 송폼, 그리고 각 파트별 정확한 한국어 가사를 추출해 주세요.' },
-                {
-                  inlineData: {
-                    mimeType: sheet.mimeType,
-                    data: base64Data
-                  }
-                }
-              ]
-            }
-          ],
-          systemInstruction: {
-            parts: [{ text: systemPrompt }]
-          },
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                title: { type: 'STRING' },
-                artist: { type: 'STRING' },
-                songForm: { type: 'STRING' },
-                parts: {
-                  type: 'ARRAY',
-                  items: {
-                    type: 'OBJECT',
-                    properties: {
-                      partName: { type: 'STRING', description: '파트 기호 (예: A, A1, A2, B, B\', C, TAG)' },
-                      lyrics: { type: 'STRING', description: '해당 파트의 가사 (줄바꿈 \\n 포함)' }
-                    },
-                    required: ['partName', 'lyrics']
-                  }
-                }
-              },
-              required: ['title', 'artist', 'songForm', 'parts']
-            }
-          }
-        };
-
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-        const result = await fetchWithRetry(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+        const parsed = await recognizeSheet(sheet);
+        if (!state.sheets.includes(sheet)) return; // 인식 중에 목록에서 삭제된 경우
+        const partsMap = parsed.parts;
+        const reviewMap = {};
+        Object.entries(parsed.review).forEach(([key, lines]) => {
+          reviewMap[key] = lines.map(l => ({ conf: l.conf, img: lineImageUrl(l.img) }));
         });
 
-        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawText) throw new Error('AI 응답에서 데이터를 추출하지 못했습니다.');
-
-        const parsed = JSON.parse(rawText);
-        const partsMap = {};
-        if (Array.isArray(parsed.parts)) {
-          parsed.parts.forEach(p => {
-            if (p.partName && p.lyrics) {
-              partsMap[p.partName.trim().toUpperCase()] = p.lyrics.trim();
-            }
-          });
-        }
-
-        // Fallback if partsMap is empty
         if (Object.keys(partsMap).length === 0) {
-          partsMap['A'] = '가사를 직접 입력하거나 수정해 주세요.';
+          throw new Error('가사를 찾지 못했습니다. 더 선명하고 반듯한 악보로 다시 시도하거나 [곡 추가]로 직접 입력해 주세요.');
         }
 
         // Update or insert into state.songs
         const existingIdx = state.songs.findIndex(s => s.sheetId === sheet.id);
         const songObj = {
-          id: existingIdx >= 0 ? state.songs[existingIdx].id : 'song_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          id: 'song_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           sheetId: sheet.id,
           title: parsed.title || sheet.fileName.replace(/\.[^/.]+$/, ''),
           artist: parsed.artist || '',
           songForm: parsed.songForm || Object.keys(partsMap).join(' - '),
           parts: partsMap,
+          review: reviewMap,
+          formDetected: Boolean(parsed.songForm),
           unrolledSections: [],
           slides: [],
-          isEditingParts: false
+          isEditingParts: true // 인식 결과를 원본과 바로 비교할 수 있게 펼쳐 둠
         };
 
         recalculateSongLyrics(songObj);
 
         if (existingIdx >= 0) {
+          if (state.activeTab === state.songs[existingIdx].id) state.activeTab = songObj.id;
           state.songs[existingIdx] = songObj;
         } else {
           state.songs.push(songObj);
@@ -687,6 +690,8 @@
       }
 
       if (standalone) {
+        hideProgress();
+        flushEdits();
         renderSheetQueue();
         renderResultsWorkspace();
       }
@@ -707,6 +712,7 @@
       // Normalize dashes/arrows/slashes into standard delimiter '|'
       // Be careful not to split A1-A2 if written without spaces, though splitting by '-' is standard
       const rawTokens = songFormStr
+        .replace(/pre-?chorus/gi, 'PRE')
         .replace(/[→➔>/]/g, '-')
         .split(/\s*-\s*/)
         .map(t => t.trim())
@@ -779,6 +785,18 @@
         return { isInstrumental: false, text: partsMap[withoutPrime] };
       }
 
+      // 2-1. 같은 뜻의 다른 표기 (V1, 1절, 후렴, 브릿지 등)
+      const alias = withoutPrime
+        .replace(/\s+/g, '')
+        .replace(/^([1-9])절$/, 'VERSE$1')
+        .replace(/^V(\d?)$/, 'VERSE$1')
+        .replace(/^(CH|후렴|코러스)(\d?)$/, 'CHORUS$2')
+        .replace(/^(BR|브릿지|브리지)(\d?)$/, 'BRIDGE$2')
+        .replace(/^(PC|프리코러스)(\d?)$/, 'PRE$2');
+      if (alias !== withoutPrime && (partsMap[alias] !== undefined || partsMap[alias.replace(/\d+$/, '')] !== undefined || partsMap[`${alias}1`] !== undefined)) {
+        return resolvePartLyrics(alias, partsMap);
+      }
+
       // 3. If user requested "A" but partsMap only has "A1" and "A2", combine them
       if (partsMap[`${withoutPrime}1`] !== undefined && partsMap[`${withoutPrime}2`] !== undefined) {
         return {
@@ -848,6 +866,7 @@
     // RESULTS RENDERING & INTERACTIVE EDITORS
     // =========================================================================
     function setDisplayMode(mode) {
+      flushEdits();
       state.displayMode = mode;
       const fullBtn = document.getElementById('mode-full-btn');
       const slideBtn = document.getElementById('mode-slide-btn');
@@ -864,6 +883,7 @@
     }
 
     function selectTab(tabId) {
+      flushEdits();
       state.activeTab = tabId;
       renderResultsWorkspace();
     }
@@ -906,7 +926,7 @@
             </div>
             <h3 class="text-base font-bold text-slate-800 mb-1">분석된 콘티 가사가 여기에 표시됩니다</h3>
             <p class="text-xs text-slate-500 max-w-md leading-relaxed mb-5">
-              왼쪽에서 찬양 악보(이미지 또는 PDF)를 업로드하고 <strong>[AI 악보 분석 및 송폼 자동 정리 시작]</strong> 버튼을 누르거나, 상단의 <strong>[샘플 테스트]</strong>를 눌러 기능을 바로 체험해 보세요.
+              왼쪽에서 찬양 악보(이미지 또는 PDF)를 업로드하고 <strong>[악보 글자 인식(OCR) 시작]</strong> 버튼을 누르거나, 상단의 <strong>[샘플 테스트]</strong>를 눌러 기능을 바로 체험해 보세요.
             </p>
             <button onclick="addManualSong()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-xs font-semibold text-slate-700 transition flex items-center gap-1.5 shadow-xs">
               <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i>
@@ -938,7 +958,7 @@
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
               <i data-lucide="edit-3" class="w-3.5 h-3.5 text-amber-600"></i>
-              파트별 원문 가사 편집 (수정 후 아래 버튼을 누르면 송폼대로 즉시 재정렬됩니다)
+              ${song.review ? '인식 결과 확인 — 원본 줄과 비교해 고친 뒤 아래 버튼을 누르세요' : '파트별 원문 가사 편집 (수정 후 아래 버튼을 누르면 송폼대로 즉시 재정렬됩니다)'}
             </span>
             <button onclick="addPartToSong('${song.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 text-[11px] font-semibold transition">
               + 새 파트 추가 (C, TAG 등)
@@ -946,15 +966,23 @@
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            ${partKeys.map(key => `
+            ${partKeys.map((key, kIdx) => `
               <div class="bg-white p-3 rounded-xl border border-amber-200/70 shadow-2xs flex flex-col gap-1.5">
-                <div class="flex items-center justify-between">
-                  <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 font-extrabold text-xs">파트 ${escapeHtml(key)}</span>
+                <div class="flex items-center justify-between gap-2">
+                  <label class="flex items-center gap-1.5 text-xs font-bold text-indigo-800">파트
+                    <input id="part-name-${song.id}-${kIdx}" value="${escapeHtml(key)}" aria-label="파트 이름" class="w-24 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-100 font-extrabold text-xs focus:outline-none focus:border-indigo-500" />
+                  </label>
                   ${partKeys.length > 1 ? `
-                    <button onclick="deletePartFromSong('${song.id}', '${escapeHtml(key)}')" class="text-[11px] text-rose-500 hover:underline">삭제</button>
+                    <button onclick="deletePartFromSong('${song.id}', ${kIdx})" class="text-[11px] text-rose-500 hover:underline">삭제</button>
                   ` : ''}
                 </div>
-                <textarea id="part-input-${song.id}-${escapeHtml(key)}" rows="4" class="w-full text-xs text-slate-700 border border-slate-200 rounded-lg p-2 focus:outline-none focus:border-indigo-500 leading-relaxed resize-y">${escapeHtml(song.parts[key])}</textarea>
+                ${(song.review?.[key] || []).map(line => `
+                  <div class="rounded-md border ${line.conf < 0.93 ? 'border-amber-400 bg-amber-50' : 'border-slate-200'} px-1 py-0.5">
+                    <img src="${line.img}" alt="악보 원본 가사 줄" class="w-full h-auto" />
+                    ${line.conf < 0.93 ? '<span class="text-[10px] font-semibold text-amber-700">확인 필요</span>' : ''}
+                  </div>
+                `).join('')}
+                <textarea id="part-input-${song.id}-${kIdx}" rows="${Math.max(4, song.parts[key].split('\n').length + 1)}" aria-label="파트 ${escapeHtml(key)} 가사" class="w-full text-sm text-slate-700 border border-slate-200 rounded-lg p-2 focus:outline-none focus:border-indigo-500 leading-relaxed resize-y">${escapeHtml(song.parts[key])}</textarea>
               </div>
             `).join('')}
           </div>
@@ -1055,6 +1083,8 @@
               </span>
             </div>
 
+            ${song.formDetected === false ? '<p class="mt-2 text-[11px] text-amber-700">악보에서 송폼을 찾지 못해 파트 순서대로 채웠습니다. 위 칸에 실제 송폼을 입력해 주세요.</p>' : ''}
+
             ${partsEditorHtml}
           </div>
 
@@ -1070,6 +1100,7 @@
     // INTERACTIVE SONG & PART MUTATIONS
     // =========================================================================
     function updateSongTitle(songId, newTitle) {
+      flushEdits();
       const song = state.songs.find(s => s.id === songId);
       if (song) {
         song.title = newTitle.trim() || '제목 없음';
@@ -1078,9 +1109,11 @@
     }
 
     function updateSongFormRealtime(songId, newForm) {
+      flushEdits();
       const song = state.songs.find(s => s.id === songId);
       if (!song) return;
       song.songForm = newForm;
+      song.formDetected = true;
       recalculateSongLyrics(song);
 
       // Re-render only the body or whole workspace while preserving input focus
@@ -1101,6 +1134,7 @@
     }
 
     function toggleEditParts(songId) {
+      flushEdits();
       const song = state.songs.find(s => s.id === songId);
       if (song) {
         song.isEditingParts = !song.isEditingParts;
@@ -1108,17 +1142,35 @@
       }
     }
 
+    // 편집 중인 이름·가사를 곡 데이터에 반영 (순서 유지)
+    function collectEditedParts(song) {
+      if (!song.isEditingParts) return;
+      const parts = {}, review = {};
+      Object.keys(song.parts).forEach((key, idx) => {
+        const nameEl = document.getElementById(`part-name-${song.id}-${idx}`);
+        const textEl = document.getElementById(`part-input-${song.id}-${idx}`);
+        let name = (nameEl ? nameEl.value : key).trim().replace(/[’‘`´]/g, "'").toUpperCase() || key;
+        while (parts[name] !== undefined) name += "'";
+        parts[name] = textEl ? textEl.value.trim() : song.parts[key];
+        if (song.review?.[key]) review[name] = song.review[key];
+      });
+      song.parts = parts;
+      if (song.review) song.review = review;
+    }
+
+    // 화면을 다시 그리기 전에 모든 곡의 입력 중인 내용을 저장
+    function flushEdits() {
+      state.songs.forEach(song => {
+        if (!song.isEditingParts) return;
+        collectEditedParts(song);
+        recalculateSongLyrics(song);
+      });
+    }
+
     function saveEditedParts(songId) {
+      flushEdits();
       const song = state.songs.find(s => s.id === songId);
       if (!song) return;
-
-      Object.keys(song.parts).forEach(key => {
-        const textarea = document.getElementById(`part-input-${song.id}-${key}`);
-        if (textarea) {
-          song.parts[key] = textarea.value.trim();
-        }
-      });
-
       recalculateSongLyrics(song);
       song.isEditingParts = false;
       renderResultsWorkspace();
@@ -1126,29 +1178,33 @@
     }
 
     function addPartToSong(songId) {
+      flushEdits();
       const song = state.songs.find(s => s.id === songId);
       if (!song) return;
 
-      const candidateNames = ['B', 'C', 'D', 'A1', 'A2', "B'", 'BRIDGE', 'TAG'];
-      let nextName = candidateNames.find(name => !song.parts[name]);
+      const candidateNames = ['A', 'B', 'C', 'D', 'BRIDGE', 'TAG'];
+      let nextName = candidateNames.find(name => song.parts[name] === undefined && song.parts[name + '1'] === undefined);
       if (!nextName) {
         nextName = 'PART' + (Object.keys(song.parts).length + 1);
       }
 
       song.parts[nextName] = '여기에 새 파트 가사를 입력하세요.';
       song.isEditingParts = true;
+      recalculateSongLyrics(song);
       renderResultsWorkspace();
     }
 
-    function deletePartFromSong(songId, partKey) {
+    function deletePartFromSong(songId, partIndex) {
+      flushEdits();
       const song = state.songs.find(s => s.id === songId);
       if (!song) return;
-      delete song.parts[partKey];
+      delete song.parts[Object.keys(song.parts)[partIndex]];
       recalculateSongLyrics(song);
       renderResultsWorkspace();
     }
 
     function deleteSong(songId) {
+      flushEdits();
       state.songs = state.songs.filter(s => s.id !== songId);
       if (state.activeTab === songId) {
         state.activeTab = 'all';
@@ -1157,6 +1213,7 @@
     }
 
     function addManualSong() {
+      flushEdits();
       const newSong = {
         id: 'song_' + Date.now(),
         sheetId: null,
@@ -1214,6 +1271,7 @@
     }
 
     function copyFormattedLyrics() {
+      flushEdits();
       if (state.songs.length === 0) {
         showToast('복사할 가사가 없습니다.', 'error');
         return;
@@ -1226,6 +1284,7 @@
     }
 
     function copySingleSong(songId) {
+      flushEdits();
       const song = state.songs.find(s => s.id === songId);
       if (!song) return;
       const text = buildExportText([song]);
@@ -1237,6 +1296,7 @@
     }
 
     function downloadTxtFile() {
+      flushEdits();
       if (state.songs.length === 0) {
         showToast('다운로드할 가사가 없습니다.', 'error');
         return;

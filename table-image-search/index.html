@@ -1,0 +1,2212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트 표 이미지 검색 엔진 (Table Image Search)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- JSZip (이미지 일괄 ZIP 압축 다운로드용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', '"Inter"', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-brand-100 selection:text-brand-700">
+
+    <!-- 상단 헤더 영역 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-brand-500/20">
+                    <i class="fa-solid fa-table-cells-large text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                        스마트 표 이미지 검색기
+                        <span id="engineStatusBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-brand-50 text-brand-700 border border-brand-200">
+                            Wiki & Commons API
+                        </span>
+                    </h1>
+                    <p class="text-xs text-slate-500 hidden md:block">셀에 텍스트를 입력하거나 엑셀 표를 붙여넣으면 자동으로 이미지를 찾아 채워줍니다</p>
+                </div>
+            </div>
+
+            <!-- 우측 뷰 모드 및 내보내기 액션 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- 검색 엔진 설정 (Google API 연동) 버튼 -->
+                <button onclick="openEngineModal()" id="btnOpenEngineModal"
+                    class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 shadow-2xs"
+                    title="Google 이미지 검색 API 키 설정 및 검색 엔진 전환">
+                    <i class="fa-brands fa-google text-rose-500"></i>
+                    <span class="hidden md:inline">검색 엔진 설정</span>
+                    <span id="googleActiveDot" class="hidden w-2 h-2 rounded-full bg-emerald-500"></span>
+                </button>
+
+                <!-- 뷰 모드 스위처 -->
+                <div class="bg-slate-100 p-1 rounded-xl flex items-center border border-slate-200/80" role="group" aria-label="뷰 모드 전환">
+                    <button id="btnViewTable" onclick="setViewMode('table')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-white text-brand-600 shadow-sm">
+                        <i class="fa-solid fa-table"></i>
+                        <span class="hidden sm:inline">표 모드</span>
+                    </button>
+                    <button id="btnViewCard" onclick="setViewMode('card')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-grip"></i>
+                        <span class="hidden sm:inline">카드 모드</span>
+                    </button>
+                </div>
+
+                <!-- ZIP 바로 다운로드 버튼 -->
+                <button onclick="exportImagesZip()"
+                    class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/90 text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 shadow-2xs"
+                    title="검색된 모든 이미지를 ZIP 파일로 일괄 다운로드">
+                    <i class="fa-solid fa-file-zipper text-amber-600"></i>
+                    <span class="hidden sm:inline">ZIP 받기</span>
+                </button>
+
+                <!-- 내보내기 드롭다운 -->
+                <div class="relative" id="exportDropdownContainer">
+                    <button onclick="toggleExportMenu()"
+                        class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-download text-xs"></i>
+                        <span>내보내기</span>
+                        <i class="fa-solid fa-chevron-down text-[10px] opacity-80"></i>
+                    </button>
+                    <div id="exportMenu" class="hidden absolute right-0 mt-2 w-60 rounded-2xl bg-white shadow-xl border border-slate-100 py-2 z-40">
+                        <button onclick="exportImagesZip()" class="w-full px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3 transition-colors">
+                            <i class="fa-solid fa-file-zipper text-amber-500 w-4 text-center"></i>
+                            <div>
+                                <div class="font-medium">이미지 ZIP 일괄 다운로드</div>
+                                <div class="text-[11px] text-slate-400">표의 모든 이미지를 압축 저장</div>
+                            </div>
+                        </button>
+                        <div class="my-1 border-t border-slate-100"></div>
+                        <button onclick="exportCSV()" class="w-full px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3 transition-colors">
+                            <i class="fa-solid fa-file-csv text-emerald-600 w-4 text-center"></i>
+                            <div>
+                                <div class="font-medium">CSV 파일 다운로드</div>
+                                <div class="text-[11px] text-slate-400">텍스트 및 이미지 URL 포함</div>
+                            </div>
+                        </button>
+                        <button onclick="copyHTMLTable()" class="w-full px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3 transition-colors">
+                            <i class="fa-solid fa-code text-brand-600 w-4 text-center"></i>
+                            <div>
+                                <div class="font-medium">HTML 표 코드 복사</div>
+                                <div class="text-[11px] text-slate-400">썸네일 태그가 포함된 표 복사</div>
+                            </div>
+                        </button>
+                        <button onclick="copyMarkdownTable()" class="w-full px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3 transition-colors">
+                            <i class="fa-brands fa-markdown text-indigo-600 w-4 text-center"></i>
+                            <div>
+                                <div class="font-medium">Markdown 표 복사</div>
+                                <div class="text-[11px] text-slate-400">노션/깃허브 붙여넣기용</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 전체 검색 진행률 프로그레스 바 -->
+        <div id="globalProgressContainer" class="hidden w-full bg-slate-100 h-1.5 overflow-hidden">
+            <div id="globalProgressBar" class="bg-gradient-to-r from-brand-500 via-indigo-500 to-purple-500 h-full transition-all duration-300 ease-out" style="width: 0%"></div>
+        </div>
+    </header>
+
+    <!-- 메인 컨트롤 툴바 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-5">
+        
+        <!-- 툴바 카드 -->
+        <section class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <!-- 좌측: 행/열 편집 및 샘플 데이터 -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="addRow()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5">
+                    <i class="fa-solid fa-plus text-brand-600"></i> 행 추가
+                </button>
+                <button onclick="addColumn()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5">
+                    <i class="fa-solid fa-table-columns text-indigo-600"></i> 열 추가
+                </button>
+                <button onclick="openPasteModal()" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5" title="표 어디서든 Ctrl+V로도 바로 붙여넣을 수 있습니다">
+                    <i class="fa-solid fa-paste"></i> 엑셀/CSV 붙여넣기
+                </button>
+
+                <div class="h-6 w-px bg-slate-200 mx-1 hidden sm:block"></div>
+
+                <!-- 샘플 프리셋 선택 -->
+                <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+                    <i class="fa-solid fa-wand-magic-sparkles text-amber-500 text-xs"></i>
+                    <label for="presetSelect" class="text-xs font-medium text-slate-500">샘플:</label>
+                    <select id="presetSelect" onchange="loadPreset(this.value)" class="bg-transparent text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none py-1 pr-1 cursor-pointer">
+                        <option value="landmarks">🗼 세계의 랜드마크</option>
+                        <option value="fruits">🍓 과일 및 채소 도감</option>
+                        <option value="cars">🏎️ 유명 자동차 모델</option>
+                        <option value="animals">🦁 야생 동물 백과</option>
+                        <option value="empty">📄 빈 표로 초기화</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- 우측: 이미지 검색 실행 및 옵션 -->
+            <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
+                <!-- 자동 검색 토글 -->
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 hover:bg-slate-100/70 transition-colors">
+                    <input type="checkbox" id="autoSearchToggle" checked class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300 cursor-pointer">
+                    <span class="text-xs sm:text-sm font-medium text-slate-700">입력 시 자동 검색</span>
+                </label>
+
+                <button onclick="clearAllImages()" class="px-3 py-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5" title="검색된 모든 이미지 초기화">
+                    <i class="fa-solid fa-eraser"></i>
+                    <span class="hidden sm:inline">이미지 비우기</span>
+                </button>
+
+                <button id="btnSearchAll" onclick="searchAllCells(true)" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-md shadow-brand-600/20 transition-all flex items-center gap-2">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span>전체 이미지 검색</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- 공통 키워드 추가 검색 바 -->
+        <section class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:px-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5 flex-1">
+                <div class="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-700 shrink-0">
+                    <span class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200/70 flex items-center justify-center">
+                        <i class="fa-solid fa-tags text-xs"></i>
+                    </span>
+                    <span>공통 검색 키워드</span>
+                </div>
+
+                <!-- 배치 위치 선택 & 키워드 입력 결합 그룹 -->
+                <div class="flex items-center flex-1 min-w-[260px] max-w-xl bg-slate-50 border border-slate-300/90 rounded-xl focus-within:bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 transition-all overflow-hidden">
+                    <select id="commonKeywordPosition" onchange="handleCommonKeywordChange(false)" aria-label="공통 키워드 배치 위치"
+                        class="bg-slate-100/80 hover:bg-slate-200/60 text-slate-700 text-xs font-semibold px-2.5 py-2 border-r border-slate-200 focus:outline-none cursor-pointer shrink-0">
+                        <option value="suffix" selected>뒤에 추가 ([셀] + [키워드])</option>
+                        <option value="prefix">앞에 추가 ([키워드] + [셀])</option>
+                    </select>
+                    <input type="text" id="commonKeywordInput"
+                        placeholder="예: 로고, 음식, 풍경, 야경, 일러스트..."
+                        oninput="handleCommonKeywordInput(this.value)"
+                        onkeydown="if(event.key==='Enter'){ applyCommonKeywordAndSearch(); }"
+                        class="w-full px-3 py-1.5 bg-transparent text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none">
+                    <button id="btnClearCommonKeyword" onclick="clearCommonKeyword()" title="공통 키워드 지우기"
+                        class="hidden px-2.5 py-1.5 text-slate-400 hover:text-rose-500 transition-colors shrink-0">
+                        <i class="fa-solid fa-circle-xmark text-sm"></i>
+                    </button>
+                </div>
+
+                <button onclick="applyCommonKeywordAndSearch()"
+                    class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-600/20 transition-all flex items-center gap-1.5 shrink-0">
+                    <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
+                    <span>적용 후 전체 검색</span>
+                </button>
+            </div>
+
+            <!-- 자주 쓰는 공통 키워드 추천 칩 & 조합 미리보기 -->
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-medium text-slate-400 mr-0.5">추천:</span>
+                <button type="button" onclick="togglePresetChip('로고')" data-chip="로고" class="keyword-chip px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors">로고</button>
+                <button type="button" onclick="togglePresetChip('음식')" data-chip="음식" class="keyword-chip px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors">음식</button>
+                <button type="button" onclick="togglePresetChip('풍경')" data-chip="풍경" class="keyword-chip px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors">풍경</button>
+                <button type="button" onclick="togglePresetChip('인물')" data-chip="인물" class="keyword-chip px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors">인물</button>
+                <button type="button" onclick="togglePresetChip('제품')" data-chip="제품" class="keyword-chip px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors">제품</button>
+                <button type="button" onclick="togglePresetChip('일러스트')" data-chip="일러스트" class="keyword-chip px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors">일러스트</button>
+            </div>
+        </section>
+
+        <!-- 안내 팁 배너 -->
+        <div class="bg-brand-50/70 border border-brand-200/70 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-brand-900">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-circle-info text-brand-600"></i>
+                <span>
+                    <strong>사용 팁:</strong> 열 제목 옆 <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-white border border-brand-200 text-brand-700 font-medium"><i class="fa-solid fa-image text-[10px] mr-1"></i>이미지 ON</span> 버튼을 눌러 특정 열만 검색할 수 있습니다. 
+                    엑셀에서 복사한 데이터를 표 위에서 바로 <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px] font-mono">Ctrl+V</kbd> 해보세요!
+                </span>
+            </div>
+            <div id="statusSummary" class="font-medium text-brand-700"></div>
+        </div>
+
+        <!-- 표 모드 (Table View) 컨테이너 -->
+        <section id="tableViewContainer" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="overflow-x-auto w-full">
+                <table class="w-full border-collapse text-left" id="mainDataTable">
+                    <thead id="tableHead" class="bg-slate-50/90 border-b border-slate-200">
+                        <!-- JS로 동적 렌더링 -->
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-100">
+                        <!-- JS로 동적 렌더링 -->
+                    </tbody>
+                </table>
+            </div>
+            <!-- 하단 빠른 행 추가 바 -->
+            <button onclick="addRow()" class="w-full py-3 bg-slate-50/60 hover:bg-slate-100/80 text-slate-500 hover:text-brand-600 text-xs sm:text-sm font-medium transition-colors border-t border-slate-100 flex items-center justify-center gap-2">
+                <i class="fa-solid fa-plus"></i> 새로운 행 추가하기
+            </button>
+        </section>
+
+        <!-- 카드 그리드 모드 (Card View) 컨테이너 -->
+        <section id="cardViewContainer" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            <!-- JS로 동적 렌더링 -->
+        </section>
+
+    </main>
+
+    <!-- 이미지 상세 보기 및 후보 교체 / 재검색 모달 (Lightbox & Picker) -->
+    <div id="imageModal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto" onclick="closeImageModalOnBackdrop(event)">
+        <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden border border-slate-200 transform transition-all" onclick="event.stopPropagation()">
+            <!-- 모달 헤더 -->
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="px-2.5 py-1 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold shrink-0" id="modalColBadge">열 이름</span>
+                    <h3 class="text-base sm:text-lg font-bold text-slate-800 truncate" id="modalCellTitle">셀 값</h3>
+                    <span id="modalMatchedQueryBadge" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-xs font-medium shrink-0">
+                        <i class="fa-solid fa-magnifying-glass text-[10px]"></i>
+                        <span id="modalMatchedQueryText">검색어: -</span>
+                    </span>
+                </div>
+                <button onclick="closeImageModal()" class="w-9 h-9 rounded-full hover:bg-slate-200/70 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- 모달 본문 -->
+            <div class="p-6 flex flex-col gap-5">
+                <!-- 메인 프리뷰 이미지 영역 -->
+                <div class="relative bg-slate-100 rounded-2xl overflow-hidden aspect-video flex items-center justify-center border border-slate-200/80 group">
+                    <img id="modalPreviewImg" src="" alt="선택된 이미지" class="max-h-full max-w-full object-contain transition-transform duration-300">
+                    <div id="modalNoImgPlaceholder" class="hidden flex-col items-center justify-center text-slate-400 gap-2 p-6 text-center">
+                        <i class="fa-regular fa-image text-4xl"></i>
+                        <p class="text-sm font-medium">표시할 이미지가 없습니다. 아래에서 검색어로 다시 찾아보세요.</p>
+                    </div>
+                    <!-- 출처 배지 -->
+                    <a id="modalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-slate-900/75 hover:bg-slate-900 text-white text-xs font-medium backdrop-blur-md flex items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                        <span id="modalSourceText">원본 출처 보기</span>
+                    </a>
+                </div>
+
+                <!-- 커스텀 키워드 재검색 바 + 구글 이미지 검색 새 탭 바로가기 -->
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-semibold text-slate-600">다른 검색어로 다시 찾기 (한국어 / 영어 지원)</label>
+                        <a id="modalGoogleSearchLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline">
+                            <i class="fa-brands fa-google text-[11px]"></i>
+                            <span>구글 이미지에서 직접 찾기</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                        </a>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" id="modalCustomQueryInput" placeholder="예: Eiffel Tower, 에펠탑 야경..." onkeydown="if(event.key==='Enter') reSearchFromModal()" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm outline-none transition-all">
+                        <button onclick="reSearchFromModal()" id="modalReSearchBtn" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition-colors flex items-center gap-2 shrink-0">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <span>재검색</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 이미지 주소(URL) 직접 붙여넣기 -->
+                <div class="flex flex-col gap-1.5 bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
+                    <label class="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+                        <i class="fa-solid fa-link text-indigo-500"></i>
+                        <span>구글 등에서 복사한 이미지 주소(URL) 직접 적용</span>
+                    </label>
+                    <div class="flex gap-2">
+                        <input type="url" id="modalDirectUrlInput" placeholder="https://... (마우스 우클릭 → 이미지 주소 복사 후 붙여넣기)" onkeydown="if(event.key==='Enter') applyDirectImageUrl()" class="flex-1 px-3.5 py-2 rounded-xl bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-xs sm:text-sm outline-none transition-all">
+                        <button onclick="applyDirectImageUrl()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition-colors shrink-0">
+                            URL 적용
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 다른 검색 결과 후보군 썸네일 리스트 -->
+                <div class="flex flex-col gap-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-slate-600">검색된 후보 이미지 (클릭하여 교체)</span>
+                        <span class="text-xs text-slate-400" id="modalCandidateCount">0개의 결과</span>
+                    </div>
+                    <div id="modalCandidatesGrid" class="grid grid-cols-4 sm:grid-cols-6 gap-2.5 max-h-40 overflow-y-auto p-1">
+                        <!-- 후보 썸네일 동적 삽입 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 모달 푸터 -->
+            <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                <button onclick="removeCurrentCellImage()" class="px-3.5 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5">
+                    <i class="fa-solid fa-trash-can"></i> 이 셀 이미지 제거
+                </button>
+                <button onclick="closeImageModal()" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold transition-colors">
+                    완료
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CSV / 엑셀 붙여넣기 모달 -->
+    <div id="pasteModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closePasteModal()">
+        <div class="bg-white rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden border border-slate-200">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <h3 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-file-excel text-emerald-600"></i>
+                    CSV / 엑셀 데이터 붙여넣기
+                </h3>
+                <button onclick="closePasteModal()" class="w-8 h-8 rounded-full hover:bg-slate-200/70 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-6 flex flex-col gap-4">
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    엑셀(Excel), 구글 스프레드시트에서 복사한 표 영역이나 쉼표(CSV)로 구분된 텍스트를 아래에 붙여넣으세요. 표 크기가 자동으로 확장되며 이미지가 검색됩니다.
+                </p>
+                <textarea id="pasteTextarea" rows="7" placeholder="항목&#9;국가&#9;특징&#10;콜로세움&#9;이탈리아&#9;고대 로마 원형 경기장&#10;타지마할&#9;인도&#9;무굴 제국의 대리석 건축물&#10;자유의 여신상&#9;미국&#9;뉴욕항의 상징" class="w-full p-3.5 rounded-2xl border border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-xs sm:text-sm font-mono outline-none resize-none"></textarea>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <label class="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="pasteFirstRowHeader" checked class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300">
+                        <span>첫 번째 줄을 열 제목(헤더)으로 사용</span>
+                    </label>
+                    <div class="flex items-center gap-2">
+                        <button onclick="closePasteModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs sm:text-sm font-semibold">취소</button>
+                        <button onclick="applyPastedData()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm flex items-center gap-1.5">
+                            <i class="fa-solid fa-check"></i> 표에 적용 및 검색
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 검색 엔진 설정 모달 (Google Custom Search JSON API 연동) -->
+    <div id="engineModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeEngineModal()">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-200">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <h3 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-brands fa-google text-rose-500"></i>
+                    검색 엔진 설정 (Google 이미지 연동)
+                </h3>
+                <button onclick="closeEngineModal()" class="w-8 h-8 rounded-full hover:bg-slate-200/70 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-6 flex flex-col gap-4">
+                <div class="bg-amber-50 border border-amber-200/80 rounded-2xl p-3.5 text-xs text-amber-900 leading-relaxed">
+                    <strong>왜 기본은 위키/공용 API인가요?</strong><br>
+                    웹 브라우저 보안 정책(CORS)상 Google 검색 페이지를 키 없이 직접 긁어오는 것은 차단됩니다. 아래에 <strong>Google Custom Search API 키</strong>와 <strong>검색 엔진 ID(cx)</strong>를 입력하시면 실제 구글 이미지 검색 결과가 자동으로 표에 채워집니다! (무료 하루 100회 제공)
+                </div>
+
+                <!-- 엔진 선택 라디오 -->
+                <div class="grid grid-cols-2 gap-2.5">
+                    <label class="cursor-pointer border rounded-2xl p-3 flex items-start gap-2.5 transition-all has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50/50 border-slate-200">
+                        <input type="radio" name="searchProvider" value="wiki" id="radioProviderWiki" class="mt-0.5 text-brand-600 focus:ring-brand-500">
+                        <div>
+                            <div class="text-xs sm:text-sm font-bold text-slate-800">기본 (무료 무제한)</div>
+                            <div class="text-[11px] text-slate-500">위키백과 + 공용 이미지</div>
+                        </div>
+                    </label>
+                    <label class="cursor-pointer border rounded-2xl p-3 flex items-start gap-2.5 transition-all has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/40 border-slate-200">
+                        <input type="radio" name="searchProvider" value="google" id="radioProviderGoogle" class="mt-0.5 text-rose-600 focus:ring-rose-500">
+                        <div>
+                            <div class="text-xs sm:text-sm font-bold text-slate-800">Google 이미지 API</div>
+                            <div class="text-[11px] text-slate-500">구글 웹 전체 이미지 검색</div>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Google API 입력 필드 -->
+                <div class="flex flex-col gap-3 pt-1">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Google API Key</label>
+                        <input type="password" id="googleApiKeyInput" placeholder="AIzaSy..."
+                            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 text-xs sm:text-sm font-mono outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Programmable Search Engine ID (cx)</label>
+                        <input type="text" id="googleCxInput" placeholder="예: 0123456789abcdefg..."
+                            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 text-xs sm:text-sm font-mono outline-none">
+                        <p class="text-[11px] text-slate-400 mt-1">
+                            * Google Cloud Console에서 Custom Search API 사용 설정 및 <a href="https://programmablesearchengine.google.com/" target="_blank" rel="noopener noreferrer" class="text-brand-600 underline">프로그래밍 방식 검색 엔진</a>에서 '이미지 검색'을 켠 뒤 발급받은 ID입니다. (브라우저 로컬에만 안전하게 저장됨)
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button onclick="closeEngineModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs sm:text-sm font-semibold">취소</button>
+                    <button onclick="saveEngineSettings()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-sm flex items-center gap-1.5">
+                        <i class="fa-solid fa-check"></i> 설정 저장 및 적용
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. 애플리케이션 전역 상태 및 샘플 프리셋 정의
+         * ============================================================================
+         */
+        const PRESETS = {
+            landmarks: {
+                columns: [
+                    { id: 'c1', name: '랜드마크', searchEnabled: true },
+                    { id: 'c2', name: '국가/도시', searchEnabled: true },
+                    { id: 'c3', name: '완공 연도', searchEnabled: false }
+                ],
+                rows: [
+                    ['에펠탑', '파리', '1889년'],
+                    ['콜로세움', '로마', '80년'],
+                    ['타지마할', '아그라', '1653년'],
+                    ['마추픽추', '페루', '1450년경'],
+                    ['시드니 오페라 하우스', '시드니', '1973년']
+                ]
+            },
+            fruits: {
+                columns: [
+                    { id: 'c1', name: '과일/채소', searchEnabled: true },
+                    { id: 'c2', name: '영문명', searchEnabled: true },
+                    { id: 'c3', name: '제철 계절', searchEnabled: false }
+                ],
+                rows: [
+                    ['딸기', 'Strawberry', '봄'],
+                    ['아보카도', 'Avocado', '연중'],
+                    ['블루베리', 'Blueberry', '여름'],
+                    ['석류', 'Pomegranate', '가을'],
+                    ['브로콜리', 'Broccoli', '가을~겨울']
+                ]
+            },
+            cars: {
+                columns: [
+                    { id: 'c1', name: '브랜드', searchEnabled: true },
+                    { id: 'c2', name: '대표 모델', searchEnabled: true },
+                    { id: 'c3', name: '구분', searchEnabled: false }
+                ],
+                rows: [
+                    ['Porsche', 'Porsche 911', '스포츠카'],
+                    ['Ferrari', 'Ferrari F40', '슈퍼카'],
+                    ['Tesla', 'Tesla Model S', '전기 세단'],
+                    ['Lamborghini', 'Lamborghini Aventador', '슈퍼카']
+                ]
+            },
+            animals: {
+                columns: [
+                    { id: 'c1', name: '동물 이름', searchEnabled: true },
+                    { id: 'c2', name: '서식지', searchEnabled: true },
+                    { id: 'c3', name: '분류', searchEnabled: false }
+                ],
+                rows: [
+                    ['사자', '사바나', '포유류'],
+                    ['황제펭귄', '남극', '조류'],
+                    ['레서판다', '히말라야', '포유류'],
+                    ['혹등고래', '태평양', '해양 포유류']
+                ]
+            },
+            empty: {
+                columns: [
+                    { id: 'c1', name: '항목명', searchEnabled: true },
+                    { id: 'c2', name: '키워드', searchEnabled: true },
+                    { id: 'c3', name: '비고', searchEnabled: false }
+                ],
+                rows: [
+                    ['', '', ''],
+                    ['', '', ''],
+                    ['', '', '']
+                ]
+            }
+        };
+
+        // 핵심 상태 객체
+        const state = {
+            columns: [], // [{ id, name, searchEnabled }]
+            rows: [],    // [[ { text, images: [], selectedIndex: 0, status: 'idle'|'loading'|'done'|'error', customQuery: '', matchedQuery: '', usedFallback: false }, ... ]]
+            viewMode: 'table', // 'table' | 'card'
+            cache: new Map(),  // 검색어 -> { results: [], matchedQuery: string, usedFallback: boolean } 캐시
+            modalTarget: null, // { rowIndex, colIndex }
+            commonKeyword: '',
+            commonKeywordPosition: 'suffix', // 'suffix' | 'prefix'
+            searchProvider: localStorage.getItem('tis_search_provider') || 'wiki', // 'wiki' | 'google'
+            googleApiKey: localStorage.getItem('tis_google_api_key') || '',
+            googleCx: localStorage.getItem('tis_google_cx') || '',
+            activeSearches: 0,
+            totalBatchSearches: 0,
+            completedBatchSearches: 0
+        };
+
+        /**
+         * ============================================================================
+         * 1-0. 검색 엔진 설정 모달 (Google Custom Search API 연동)
+         * ============================================================================
+         */
+        function syncEngineBadgeUI() {
+            const badge = document.getElementById('engineStatusBadge');
+            const dot = document.getElementById('googleActiveDot');
+            const isGoogleReady = state.searchProvider === 'google' && state.googleApiKey && state.googleCx;
+
+            if (badge) {
+                if (isGoogleReady) {
+                    badge.textContent = 'Google 이미지 API';
+                    badge.className = 'hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
+                } else {
+                    badge.textContent = 'Wiki & Commons API';
+                    badge.className = 'hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-brand-50 text-brand-700 border border-brand-200';
+                }
+            }
+            if (dot) {
+                if (isGoogleReady) dot.classList.remove('hidden');
+                else dot.classList.add('hidden');
+            }
+        }
+
+        function openEngineModal() {
+            document.getElementById('googleApiKeyInput').value = state.googleApiKey;
+            document.getElementById('googleCxInput').value = state.googleCx;
+            if (state.searchProvider === 'google') {
+                document.getElementById('radioProviderGoogle').checked = true;
+            } else {
+                document.getElementById('radioProviderWiki').checked = true;
+            }
+            document.getElementById('engineModal').classList.remove('hidden');
+        }
+
+        function closeEngineModal() {
+            document.getElementById('engineModal').classList.add('hidden');
+        }
+
+        function saveEngineSettings() {
+            const selectedProvider = document.querySelector('input[name="searchProvider"]:checked')?.value || 'wiki';
+            const apiKey = document.getElementById('googleApiKeyInput').value.trim();
+            const cx = document.getElementById('googleCxInput').value.trim();
+
+            if (selectedProvider === 'google' && (!apiKey || !cx)) {
+                showToast('Google API를 사용하려면 API Key와 검색 엔진 ID(cx)를 모두 입력해주세요.', 'error');
+                return;
+            }
+
+            state.searchProvider = selectedProvider;
+            state.googleApiKey = apiKey;
+            state.googleCx = cx;
+
+            localStorage.setItem('tis_search_provider', selectedProvider);
+            localStorage.setItem('tis_google_api_key', apiKey);
+            localStorage.setItem('tis_google_cx', cx);
+
+            // 엔진 변경 시 캐시 초기화
+            state.cache.clear();
+            syncEngineBadgeUI();
+            closeEngineModal();
+
+            showToast(
+                selectedProvider === 'google'
+                    ? 'Google 이미지 검색 엔진으로 전환되었습니다. 전체 재검색을 시작합니다.'
+                    : '기본(위키백과 & 공용) 검색 엔진으로 설정되었습니다.',
+                'success'
+            );
+            searchAllCells(true);
+        }
+
+        /**
+         * ============================================================================
+         * 1-1. 공통 검색 키워드 조합 및 UI 컨트롤
+         * ============================================================================
+         */
+
+        function buildCombinedQuery(baseText) {
+            const base = (baseText || '').trim();
+            if (!base) return '';
+            const kw = (state.commonKeyword || '').trim();
+            if (!kw) return base;
+
+            return state.commonKeywordPosition === 'prefix'
+                ? `${kw} ${base}`
+                : `${base} ${kw}`;
+        }
+
+        function handleCommonKeywordInput(val) {
+            state.commonKeyword = val;
+            syncCommonKeywordUI();
+        }
+
+        function handleCommonKeywordChange(triggerSearch = false) {
+            const inputEl = document.getElementById('commonKeywordInput');
+            const posEl = document.getElementById('commonKeywordPosition');
+            state.commonKeyword = inputEl ? inputEl.value : '';
+            state.commonKeywordPosition = posEl ? posEl.value : 'suffix';
+            syncCommonKeywordUI();
+
+            if (triggerSearch) {
+                applyCommonKeywordAndSearch();
+            }
+        }
+
+        function syncCommonKeywordUI() {
+            const trimmed = (state.commonKeyword || '').trim();
+            const clearBtn = document.getElementById('btnClearCommonKeyword');
+            if (clearBtn) {
+                if (trimmed) clearBtn.classList.remove('hidden');
+                else clearBtn.classList.add('hidden');
+            }
+
+            // 추천 칩 활성 상태 동기화
+            document.querySelectorAll('.keyword-chip').forEach(btn => {
+                const chipWord = btn.dataset.chip;
+                if (trimmed === chipWord) {
+                    btn.className = 'keyword-chip px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs transition-colors';
+                } else {
+                    btn.className = 'keyword-chip px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors';
+                }
+            });
+        }
+
+        function togglePresetChip(word) {
+            const inputEl = document.getElementById('commonKeywordInput');
+            if (!inputEl) return;
+
+            if ((state.commonKeyword || '').trim() === word) {
+                state.commonKeyword = '';
+                inputEl.value = '';
+            } else {
+                state.commonKeyword = word;
+                inputEl.value = word;
+            }
+            syncCommonKeywordUI();
+            applyCommonKeywordAndSearch();
+        }
+
+        function clearCommonKeyword() {
+            const inputEl = document.getElementById('commonKeywordInput');
+            state.commonKeyword = '';
+            if (inputEl) inputEl.value = '';
+            syncCommonKeywordUI();
+            applyCommonKeywordAndSearch();
+        }
+
+        function applyCommonKeywordAndSearch() {
+            const inputEl = document.getElementById('commonKeywordInput');
+            const posEl = document.getElementById('commonKeywordPosition');
+            state.commonKeyword = inputEl ? inputEl.value.trim() : '';
+            state.commonKeywordPosition = posEl ? posEl.value : 'suffix';
+            syncCommonKeywordUI();
+
+            // 일괄 재검색 시 개별 커스텀 오버라이드 초기화 후 조합 검색 적용
+            state.rows.forEach(row => {
+                row.forEach(cell => {
+                    cell.customQuery = '';
+                });
+            });
+
+            const kwLabel = state.commonKeyword
+                ? `공통 키워드 '${state.commonKeyword}'(${state.commonKeywordPosition === 'prefix' ? '앞에 추가' : '뒤에 추가'}) 적용하여 검색합니다.`
+                : '공통 키워드 없이 원본 셀 값으로 검색합니다.';
+            showToast(kwLabel, 'info');
+            searchAllCells(true);
+        }
+
+        /**
+         * ============================================================================
+         * 2. 이미지 검색 엔진 (Wikipedia KO/EN + Wikimedia Commons API 조합)
+         * ============================================================================
+         */
+
+        // 부적절한 아이콘/로고/SVG 확장자 필터링 헬퍼
+        function isValidPhotoUrl(url) {
+            if (!url) return false;
+            const lower = url.toLowerCase();
+            // UI 아이콘, 국기 SVG, 디폴트 플레이스홀더 배제
+            const blockedKeywords = [
+                '.svg', 'commons-logo', 'wiki-logo', 'question_book', 'ambox',
+                'crystal_clear', 'nuvola_', 'edit-clear', 'padlock', 'symbol_',
+                'flag_of_', 'disambig', 'loudspeaker', 'folder_hexagonal'
+            ];
+            return !blockedKeywords.some(kw => lower.includes(kw));
+        }
+
+        // JSONP / CORS 지원 Wikipedia PageImages + Generator Search
+        async function fetchWikipediaImages(query, lang = 'ko') {
+            const endpoint = `https://${lang}.wikipedia.org/w/api.php`;
+            const params = new URLSearchParams({
+                action: 'query',
+                generator: 'search',
+                gsrsearch: query,
+                gsrlimit: '8',
+                prop: 'pageimages|info',
+                piprop: 'thumbnail|original',
+                pithumbsize: '500',
+                inprop: 'url',
+                format: 'json',
+                origin: '*'
+            });
+
+            try {
+                const res = await fetch(`${endpoint}?${params.toString()}`);
+                if (!res.ok) return [];
+                const data = await res.json();
+                if (!data.query || !data.query.pages) return [];
+
+                // 검색 순위(index) 기준 정렬
+                const pages = Object.values(data.query.pages).sort((a, b) => (a.index || 99) - (b.index || 99));
+                const results = [];
+
+                for (const page of pages) {
+                    const thumbUrl = page.thumbnail?.source;
+                    const origUrl = page.original?.source || thumbUrl;
+                    if (thumbUrl && isValidPhotoUrl(thumbUrl)) {
+                        results.push({
+                            thumbUrl,
+                            fullUrl: origUrl,
+                            title: page.title,
+                            sourceName: `${lang.toUpperCase()} 위키백과`,
+                            sourceUrl: page.fullurl || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title)}`
+                        });
+                    }
+                }
+                return results;
+            } catch (err) {
+                console.warn(`Wikipedia (${lang}) search failed:`, err);
+                return [];
+            }
+        }
+
+        // Wikimedia Commons 파일 직접 검색 (방대한 실제 사진 데이터베이스)
+        async function fetchWikimediaCommonsImages(query) {
+            const endpoint = 'https://commons.wikimedia.org/w/api.php';
+            const params = new URLSearchParams({
+                action: 'query',
+                generator: 'search',
+                gsrsearch: `filetype:bitmap ${query}`,
+                gsrnamespace: '6', // File namespace
+                gsrlimit: '8',
+                prop: 'imageinfo',
+                iiprop: 'url|extmetadata',
+                iiurlwidth: '500',
+                format: 'json',
+                origin: '*'
+            });
+
+            try {
+                const res = await fetch(`${endpoint}?${params.toString()}`);
+                if (!res.ok) return [];
+                const data = await res.json();
+                if (!data.query || !data.query.pages) return [];
+
+                const pages = Object.values(data.query.pages).sort((a, b) => (a.index || 99) - (b.index || 99));
+                const results = [];
+
+                for (const page of pages) {
+                    const info = page.imageinfo?.[0];
+                    if (info && info.thumburl && isValidPhotoUrl(info.thumburl)) {
+                        results.push({
+                            thumbUrl: info.thumburl,
+                            fullUrl: info.url || info.thumburl,
+                            title: page.title.replace(/^File:/i, ''),
+                            sourceName: 'Wikimedia Commons',
+                            sourceUrl: info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title)}`
+                        });
+                    }
+                }
+                return results;
+            } catch (err) {
+                console.warn('Wikimedia Commons search failed:', err);
+                return [];
+            }
+        }
+
+        // 단일 쿼리 문자열에 대한 다중 소스 병합 검색 (폴백 제외 순수 검색)
+        async function fetchGoogleCustomSearchImages(query) {
+            if (!state.googleApiKey || !state.googleCx) return [];
+            const endpoint = 'https://www.googleapis.com/customsearch/v1';
+            const params = new URLSearchParams({
+                key: state.googleApiKey,
+                cx: state.googleCx,
+                q: query,
+                searchType: 'image',
+                num: '8',
+                safe: 'active'
+            });
+
+            try {
+                const res = await fetch(`${endpoint}?${params.toString()}`);
+                const data = await res.json();
+                if (!res.ok || data.error) {
+                    console.warn('Google Custom Search API error:', data.error?.message || res.status);
+                    showToast(`Google API 오류: ${data.error?.message || '키/할당량을 확인해주세요'}`, 'error');
+                    return [];
+                }
+                if (!Array.isArray(data.items)) return [];
+
+                return data.items.map(item => ({
+                    thumbUrl: item.image?.thumbnailLink || item.link,
+                    fullUrl: item.link,
+                    title: item.title || query,
+                    sourceName: `Google (${item.displayLink || '웹 이미지'})`,
+                    sourceUrl: item.image?.contextLink || item.link
+                }));
+            } catch (err) {
+                console.warn('Google Custom Search fetch failed:', err);
+                return [];
+            }
+        }
+
+        async function executeSingleQuerySearch(query) {
+            // Google Custom Search API 모드가 활성화되어 있으면 Google에서 우선 검색
+            if (state.searchProvider === 'google' && state.googleApiKey && state.googleCx) {
+                const googleResults = await fetchGoogleCustomSearchImages(query);
+                if (googleResults.length > 0) {
+                    return googleResults;
+                }
+            }
+
+            const hasKorean = /[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(query);
+            let combined = [];
+
+            if (hasKorean) {
+                // 한국어 검색어는 한국어 위키백과 우선 + 위키미디어 공용 병렬 조회
+                const [koWiki, commons] = await Promise.all([
+                    fetchWikipediaImages(query, 'ko'),
+                    fetchWikimediaCommonsImages(query)
+                ]);
+                combined = [...koWiki, ...commons];
+
+                // 결과가 부족할 경우 영어 위키백과에서도 검색
+                if (combined.length < 3) {
+                    const enWiki = await fetchWikipediaImages(query, 'en');
+                    combined = [...combined, ...enWiki];
+                }
+            } else {
+                // 영어/기타 언어는 영어 위키백과 + 위키미디어 공용 병렬 조회
+                const [enWiki, commons] = await Promise.all([
+                    fetchWikipediaImages(query, 'en'),
+                    fetchWikimediaCommonsImages(query)
+                ]);
+                combined = [...enWiki, ...commons];
+            }
+
+            // 중복 URL 제거
+            const uniqueResults = [];
+            const seenUrls = new Set();
+            for (const item of combined) {
+                if (!seenUrls.has(item.thumbUrl)) {
+                    seenUrls.add(item.thumbUrl);
+                    uniqueResults.push(item);
+                }
+            }
+            return uniqueResults;
+        }
+
+        // 통합 이미지 검색 함수 (조합 검색 + 결과 없을 시 원본 셀 값 폴백 지원)
+        async function searchImagesForQuery(rawQuery, fallbackBaseQuery = '') {
+            const query = (rawQuery || '').trim();
+            const fallbackQuery = (fallbackBaseQuery || '').trim();
+            if (!query) return { results: [], matchedQuery: '', usedFallback: false };
+
+            const cacheKey = `${state.searchProvider}::${query.toLowerCase()}||${fallbackQuery.toLowerCase()}`;
+            if (state.cache.has(cacheKey)) {
+                return state.cache.get(cacheKey);
+            }
+
+            let uniqueResults = await executeSingleQuerySearch(query);
+            let matchedQuery = query;
+            let usedFallback = false;
+
+            // 공통 키워드가 조합된 검색어로 결과가 0건이고 원본 셀 값이 별도로 존재하면 원본 단독으로 폴백 검색
+            if (uniqueResults.length === 0 && fallbackQuery && fallbackQuery.toLowerCase() !== query.toLowerCase()) {
+                uniqueResults = await executeSingleQuerySearch(fallbackQuery);
+                if (uniqueResults.length > 0) {
+                    matchedQuery = fallbackQuery;
+                    usedFallback = true;
+                }
+            }
+
+            // 검색 결과가 전혀 없을 경우 폴백 카드 이미지 생성 (깔끔한 타이포그래피 플레이스홀더)
+            if (uniqueResults.length === 0) {
+                const displayLabel = fallbackQuery || query;
+                const encodedText = encodeURIComponent(displayLabel.slice(0, 18));
+                uniqueResults.push({
+                    thumbUrl: `https://placehold.co/500x350/e2e8f0/475569?text=${encodedText}`,
+                    fullUrl: `https://placehold.co/800x560/e2e8f0/475569?text=${encodedText}`,
+                    title: `${displayLabel} (일치하는 사진 없음)`,
+                    sourceName: '기본 대체 이미지',
+                    sourceUrl: '',
+                    isFallback: true
+                });
+                matchedQuery = query;
+            }
+
+            const payload = { results: uniqueResults, matchedQuery, usedFallback };
+            state.cache.set(cacheKey, payload);
+            return payload;
+        }
+
+        // 특정 셀의 이미지 검색 실행
+        async function searchCellImage(rowIndex, colIndex, force = false, customQueryOverride = null) {
+            const row = state.rows[rowIndex];
+            const col = state.columns[colIndex];
+            if (!row || !col) return;
+
+            const cell = row[colIndex];
+            const baseText = (cell.text || '').trim();
+            const isExplicitCustom = customQueryOverride !== null || Boolean((cell.customQuery || '').trim());
+            const effectiveQuery = customQueryOverride !== null
+                ? customQueryOverride.trim()
+                : ((cell.customQuery || '').trim() || buildCombinedQuery(baseText));
+
+            // 빈 텍스트이거나 해당 열이 검색 비활성화 상태면 초기화
+            if (!effectiveQuery || (!col.searchEnabled && !force)) {
+                if (!effectiveQuery) {
+                    cell.images = [];
+                    cell.selectedIndex = 0;
+                    cell.status = 'idle';
+                    cell.matchedQuery = '';
+                    cell.usedFallback = false;
+                }
+                renderViews();
+                return;
+            }
+
+            // 이미 결과가 있고 강제 재검색이 아니며 검색어가 동일하면 생략
+            if (!force && cell.status === 'done' && cell.images.length > 0 && cell.lastSearchedQuery === effectiveQuery) {
+                return;
+            }
+
+            cell.status = 'loading';
+            cell.lastSearchedQuery = effectiveQuery;
+            renderViews();
+
+            try {
+                // 명시적 모달 커스텀 재검색이 아닐 때만 원본 셀 값으로 자동 폴백 허용
+                const fallbackTarget = (!isExplicitCustom && baseText && baseText !== effectiveQuery) ? baseText : '';
+                const { results, matchedQuery, usedFallback } = await searchImagesForQuery(effectiveQuery, fallbackTarget);
+
+                // 비동기 완료 시점에도 해당 셀이 유효한지 확인
+                if (state.rows[rowIndex] && state.rows[rowIndex][colIndex] === cell) {
+                    cell.images = results;
+                    cell.selectedIndex = 0;
+                    cell.status = 'done';
+                    cell.matchedQuery = matchedQuery;
+                    cell.usedFallback = usedFallback;
+                }
+            } catch (error) {
+                console.error('Cell search error:', error);
+                cell.status = 'error';
+            } finally {
+                renderViews();
+                updateStatusSummary();
+            }
+        }
+
+        // 활성화된 모든 열의 셀 일괄 검색
+        async function searchAllCells(force = false) {
+            const tasks = [];
+            state.rows.forEach((row, rIdx) => {
+                row.forEach((cell, cIdx) => {
+                    const col = state.columns[cIdx];
+                    if (col && col.searchEnabled && cell.text.trim()) {
+                        if (force || cell.status !== 'done' || cell.images.length === 0) {
+                            tasks.push({ rIdx, cIdx });
+                        }
+                    }
+                });
+            });
+
+            if (tasks.length === 0) {
+                showToast('검색할 대상 셀이 없거나 이미 모두 검색되었습니다.', 'info');
+                return;
+            }
+
+            const btn = document.getElementById('btnSearchAll');
+            const progressContainer = document.getElementById('globalProgressContainer');
+            const progressBar = document.getElementById('globalProgressBar');
+
+            btn.disabled = true;
+            btn.classList.add('opacity-75', 'cursor-not-allowed');
+            progressContainer.classList.remove('hidden');
+            progressBar.style.width = '5%';
+
+            let completed = 0;
+            const total = tasks.length;
+
+            // 동시 요청 수 제한 (브라우저 및 API 부하 방지용 청크 처리: 4개씩 병렬 실행)
+            const concurrency = 4;
+            for (let i = 0; i < tasks.length; i += concurrency) {
+                const batch = tasks.slice(i, i + concurrency);
+                await Promise.all(batch.map(async ({ rIdx, cIdx }) => {
+                    await searchCellImage(rIdx, cIdx, force);
+                    completed++;
+                    const pct = Math.round((completed / total) * 100);
+                    progressBar.style.width = `${pct}%`;
+                }));
+            }
+
+            setTimeout(() => {
+                progressContainer.classList.add('hidden');
+                progressBar.style.width = '0%';
+            }, 600);
+
+            btn.disabled = false;
+            btn.classList.remove('opacity-75', 'cursor-not-allowed');
+            showToast(`${total}개 셀의 이미지 검색이 완료되었습니다.`, 'success');
+        }
+
+        /**
+         * ============================================================================
+         * 3. 표(Table) 데이터 조작 및 이벤트 핸들러
+         * ============================================================================
+         */
+
+        function createEmptyCell(text = '') {
+            return {
+                text: String(text),
+                images: [],
+                selectedIndex: 0,
+                status: 'idle',
+                customQuery: '',
+                lastSearchedQuery: '',
+                matchedQuery: '',
+                usedFallback: false
+            };
+        }
+
+        function loadPreset(presetKey) {
+            const preset = PRESETS[presetKey];
+            if (!preset) return;
+
+            state.columns = preset.columns.map((col, idx) => ({
+                id: `col_${Date.now()}_${idx}`,
+                name: col.name,
+                searchEnabled: col.searchEnabled
+            }));
+
+            state.rows = preset.rows.map(rowArr =>
+                rowArr.map(val => createEmptyCell(val))
+            );
+
+            renderViews();
+            updateStatusSummary();
+
+            if (presetKey !== 'empty') {
+                searchAllCells(false);
+            }
+        }
+
+        function addRow() {
+            const newRow = state.columns.map(() => createEmptyCell(''));
+            state.rows.push(newRow);
+            renderViews();
+            updateStatusSummary();
+
+            // 새로 추가된 첫 번째 셀에 자동 포커스
+            setTimeout(() => {
+                const inputs = document.querySelectorAll(`input[data-row="${state.rows.length - 1}"][data-col="0"]`);
+                if (inputs.length > 0) inputs[0].focus();
+            }, 30);
+        }
+
+        function deleteRow(rowIndex) {
+            if (state.rows.length <= 1) {
+                // 마지막 1행은 삭제 대신 내용 비우기
+                state.rows[0] = state.columns.map(() => createEmptyCell(''));
+                showToast('최소 1개의 행이 필요하여 내용을 초기화했습니다.', 'info');
+            } else {
+                state.rows.splice(rowIndex, 1);
+            }
+            renderViews();
+            updateStatusSummary();
+        }
+
+        function addColumn() {
+            const newColIndex = state.columns.length + 1;
+            state.columns.push({
+                id: `col_${Date.now()}`,
+                name: `열 ${newColIndex}`,
+                searchEnabled: true
+            });
+            state.rows.forEach(row => {
+                row.push(createEmptyCell(''));
+            });
+            renderViews();
+            updateStatusSummary();
+            showToast(`'열 ${newColIndex}'이(가) 추가되었습니다.`, 'info');
+        }
+
+        function deleteColumn(colIndex) {
+            if (state.columns.length <= 1) {
+                showToast('최소 1개의 열은 유지해야 합니다.', 'error');
+                return;
+            }
+            state.columns.splice(colIndex, 1);
+            state.rows.forEach(row => {
+                row.splice(colIndex, 1);
+            });
+            renderViews();
+            updateStatusSummary();
+        }
+
+        function updateColumnName(colIndex, newName) {
+            if (state.columns[colIndex]) {
+                state.columns[colIndex].name = newName;
+            }
+        }
+
+        function toggleColumnSearch(colIndex) {
+            const col = state.columns[colIndex];
+            if (!col) return;
+            col.searchEnabled = !col.searchEnabled;
+            renderViews();
+
+            if (col.searchEnabled) {
+                // 활성화 시 해당 열에 텍스트가 있는 셀들 검색 실행
+                state.rows.forEach((row, rIdx) => {
+                    if (row[colIndex]?.text.trim()) {
+                        searchCellImage(rIdx, colIndex, false);
+                    }
+                });
+                showToast(`'${col.name}' 열의 이미지 검색이 활성화되었습니다.`, 'success');
+            } else {
+                showToast(`'${col.name}' 열의 이미지 검색이 비활성화되었습니다.`, 'info');
+            }
+        }
+
+        function handleCellInput(rowIndex, colIndex, value) {
+            const cell = state.rows[rowIndex]?.[colIndex];
+            if (!cell) return;
+            cell.text = value;
+            if (!value.trim()) {
+                cell.images = [];
+                cell.status = 'idle';
+                cell.customQuery = '';
+            }
+        }
+
+        function handleCellCommit(rowIndex, colIndex) {
+            const cell = state.rows[rowIndex]?.[colIndex];
+            const col = state.columns[colIndex];
+            if (!cell || !col) return;
+
+            const autoSearch = document.getElementById('autoSearchToggle').checked;
+            if (!cell.text.trim()) {
+                renderViews();
+                updateStatusSummary();
+                return;
+            }
+
+            if (autoSearch && col.searchEnabled) {
+                const nextQuery = buildCombinedQuery(cell.text);
+                // 조합된 검색어가 변경되었을 때만 새 검색 실행
+                if (cell.lastSearchedQuery !== nextQuery) {
+                    cell.customQuery = '';
+                    searchCellImage(rowIndex, colIndex, true);
+                }
+            }
+        }
+
+        // 셀 내부에서 다음 후보 이미지로 빠르게 순환
+        function cycleNextImage(event, rowIndex, colIndex) {
+            event.stopPropagation();
+            const cell = state.rows[rowIndex]?.[colIndex];
+            if (!cell || cell.images.length <= 1) return;
+
+            cell.selectedIndex = (cell.selectedIndex + 1) % cell.images.length;
+            renderViews();
+        }
+
+        function clearAllImages() {
+            state.rows.forEach(row => {
+                row.forEach(cell => {
+                    cell.images = [];
+                    cell.selectedIndex = 0;
+                    cell.status = 'idle';
+                    cell.lastSearchedQuery = '';
+                });
+            });
+            renderViews();
+            updateStatusSummary();
+            showToast('표의 모든 이미지가 초기화되었습니다.', 'info');
+        }
+
+        /**
+         * ============================================================================
+         * 4. 뷰 렌더링 (Table View & Card View)
+         * ============================================================================
+         */
+
+        function setViewMode(mode) {
+            state.viewMode = mode;
+            const btnTable = document.getElementById('btnViewTable');
+            const btnCard = document.getElementById('btnViewCard');
+            const tableContainer = document.getElementById('tableViewContainer');
+            const cardContainer = document.getElementById('cardViewContainer');
+
+            if (mode === 'table') {
+                btnTable.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-white text-brand-600 shadow-sm';
+                btnCard.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                tableContainer.classList.remove('hidden');
+                cardContainer.classList.add('hidden');
+            } else {
+                btnCard.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-white text-brand-600 shadow-sm';
+                btnTable.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                tableContainer.classList.add('hidden');
+                cardContainer.classList.remove('hidden');
+            }
+            renderViews();
+        }
+
+        function renderViews() {
+            if (state.viewMode === 'table') {
+                renderTableView();
+            } else {
+                renderCardView();
+            }
+        }
+
+        function renderTableView() {
+            const thead = document.getElementById('tableHead');
+            const tbody = document.getElementById('tableBody');
+
+            // 1. 헤더 렌더링
+            let headHtml = '<tr>';
+            // 행 번호 컬럼
+            headHtml += `<th class="w-12 px-3 py-3 text-center text-xs font-bold text-slate-400 select-none border-r border-slate-200/70">#</th>`;
+
+            state.columns.forEach((col, cIdx) => {
+                const toggleBtnClass = col.searchEnabled
+                    ? 'bg-brand-50 text-brand-700 border-brand-200 hover:bg-brand-100'
+                    : 'bg-slate-100 text-slate-400 border-slate-200 hover:bg-slate-200/70';
+
+                headHtml += `
+                    <th class="min-w-[210px] px-3 py-2.5 border-r border-slate-200/70 group">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <input type="text" value="${escapeHtml(col.name)}" 
+                                onchange="updateColumnName(${cIdx}, this.value)"
+                                class="bg-transparent font-bold text-slate-800 text-xs sm:text-sm focus:bg-white focus:px-2 focus:py-0.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/30 w-full min-w-0 transition-all"
+                                placeholder="열 제목">
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button onclick="toggleColumnSearch(${cIdx})" 
+                                    title="${col.searchEnabled ? '이 열 이미지 검색 끄기' : '이 열 이미지 검색 켜기'}"
+                                    class="px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors flex items-center gap-1 ${toggleBtnClass}">
+                                    <i class="fa-solid ${col.searchEnabled ? 'fa-image' : 'fa-eye-slash'}"></i>
+                                    <span>${col.searchEnabled ? 'ON' : 'OFF'}</span>
+                                </button>
+                                <button onclick="deleteColumn(${cIdx})" title="열 삭제"
+                                    class="w-6 h-6 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all flex items-center justify-center">
+                                    <i class="fa-solid fa-xmark text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </th>
+                `;
+            });
+
+            // 행 액션 컬럼
+            headHtml += `<th class="w-12 px-2 py-3 text-center text-xs font-semibold text-slate-400">삭제</th>`;
+            headHtml += '</tr>';
+            thead.innerHTML = headHtml;
+
+            // 2. 바디(행) 렌더링
+            let bodyHtml = '';
+            state.rows.forEach((row, rIdx) => {
+                bodyHtml += `<tr class="hover:bg-slate-50/70 transition-colors group/row">`;
+                bodyHtml += `<td class="px-3 py-3 text-center text-xs font-semibold text-slate-400 border-r border-slate-100 select-none align-middle">${rIdx + 1}</td>`;
+
+                row.forEach((cell, cIdx) => {
+                    const col = state.columns[cIdx];
+                    const currentImg = cell.images[cell.selectedIndex];
+                    const showImageArea = col.searchEnabled && (cell.status === 'loading' || currentImg);
+
+                    bodyHtml += `
+                        <td class="p-2.5 border-r border-slate-100 align-top">
+                            <div class="flex flex-col gap-2">
+                                <!-- 텍스트 입력 & 개별 검색 버튼 -->
+                                <div class="flex items-center gap-1">
+                                    <input type="text" 
+                                        data-row="${rIdx}" data-col="${cIdx}"
+                                        value="${escapeHtml(cell.text)}"
+                                        placeholder="${col.searchEnabled ? '검색어 입력...' : '텍스트 입력...'}"
+                                        oninput="handleCellInput(${rIdx}, ${cIdx}, this.value)"
+                                        onblur="handleCellCommit(${rIdx}, ${cIdx})"
+                                        onkeydown="if(event.key==='Enter'){ this.blur(); }"
+                                        class="w-full px-2.5 py-1.5 rounded-xl bg-slate-50/80 hover:bg-slate-100/70 focus:bg-white border border-transparent focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-xs sm:text-sm text-slate-800 font-medium outline-none transition-all">
+                                    ${col.searchEnabled && cell.text.trim() ? `
+                                        <button onclick="searchCellImage(${rIdx}, ${cIdx}, true)" title="이 셀 이미지 새로고침"
+                                            class="w-7 h-7 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 shrink-0 flex items-center justify-center transition-colors">
+                                            <i class="fa-solid fa-rotate-right text-xs ${cell.status === 'loading' ? 'fa-spin text-brand-600' : ''}"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
+
+                                <!-- 이미지 썸네일 영역 -->
+                                ${showImageArea ? renderCellThumbnailHtml(cell, rIdx, cIdx) : ''}
+                            </div>
+                        </td>
+                    `;
+                });
+
+                bodyHtml += `
+                    <td class="px-2 py-3 text-center align-middle">
+                        <div class="flex flex-col items-center gap-1">
+                            ${row[0]?.text?.trim() ? `
+                                <a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(buildCombinedQuery(row[0].text))}"
+                                    target="_blank" rel="noopener noreferrer"
+                                    title="구글 이미지 검색 새 탭으로 열기"
+                                    class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors inline-flex items-center justify-center">
+                                    <i class="fa-brands fa-google text-xs"></i>
+                                </a>
+                            ` : ''}
+                            <button onclick="deleteRow(${rIdx})" title="행 삭제"
+                                class="w-7 h-7 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors inline-flex items-center justify-center">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                bodyHtml += `</tr>`;
+            });
+
+            tbody.innerHTML = bodyHtml;
+        }
+
+        function renderCellThumbnailHtml(cell, rIdx, cIdx) {
+            if (cell.status === 'loading') {
+                return `
+                    <div class="w-full h-28 rounded-xl bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-1.5 text-slate-400 border border-slate-200/60">
+                        <i class="fa-solid fa-circle-notch fa-spin text-brand-500 text-base"></i>
+                        <span class="text-[11px] font-medium">이미지 찾는 중...</span>
+                    </div>
+                `;
+            }
+
+            const currentImg = cell.images[cell.selectedIndex];
+            if (!currentImg) return '';
+
+            const hasMultiple = cell.images.length > 1;
+            const fallbackUrl = `https://placehold.co/400x280/f1f5f9/64748b?text=${encodeURIComponent(cell.text.slice(0, 12) || 'Image')}`;
+            const matchedInfoText = cell.matchedQuery
+                ? (cell.usedFallback ? `검색어: ${cell.matchedQuery} (원본 대체)` : `검색어: ${cell.matchedQuery}`)
+                : currentImg.sourceName;
+
+            return `
+                <div onclick="openImageModal(${rIdx}, ${cIdx})" 
+                    title="${escapeHtml(matchedInfoText)} · 클릭하여 크게 보기"
+                    class="relative w-full h-28 rounded-xl overflow-hidden bg-slate-100 border border-slate-200/80 group/img cursor-pointer shadow-xs hover:shadow-md transition-all">
+                    <img src="${currentImg.thumbUrl}" 
+                        alt="${escapeHtml(cell.text)}"
+                        onerror="this.onerror=null; this.src='${fallbackUrl}';"
+                        class="w-full h-full object-cover group-hover/img:scale-105 transition-transform duration-300">
+                    
+                    ${cell.usedFallback ? `
+                        <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-amber-500/90 text-white text-[9px] font-bold shadow-xs">
+                            원본 매칭
+                        </span>
+                    ` : ''}
+
+                    <!-- 호버 오버레이 컨트롤 -->
+                    <div class="absolute inset-0 bg-gradient-to-t from-slate-900/75 via-transparent to-transparent opacity-0 group-hover/img:opacity-100 transition-opacity flex items-end justify-between p-2">
+                        <span class="text-[10px] text-white/95 font-medium truncate max-w-[65%]" title="${escapeHtml(matchedInfoText)}">
+                            ${escapeHtml(cell.matchedQuery ? `🔍 ${cell.matchedQuery}` : currentImg.sourceName)}
+                        </span>
+                        <div class="flex items-center gap-1">
+                            ${hasMultiple ? `
+                                <button onclick="cycleNextImage(event, ${rIdx}, ${cIdx})" 
+                                    title="다른 후보 이미지 (${cell.selectedIndex + 1}/${cell.images.length})"
+                                    class="px-1.5 py-0.5 rounded-md bg-white/90 hover:bg-white text-slate-800 text-[10px] font-bold shadow-sm flex items-center gap-1 transition-colors">
+                                    <i class="fa-solid fa-shuffle text-[9px] text-brand-600"></i>
+                                    ${cell.selectedIndex + 1}/${cell.images.length}
+                                </button>
+                            ` : ''}
+                            <span class="w-6 h-6 rounded-md bg-white/90 text-slate-800 flex items-center justify-center text-[10px] shadow-sm">
+                                <i class="fa-solid fa-expand"></i>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 카드 그리드 모드 렌더링 (행 단위를 시각적 카드로 표현)
+        function renderCardView() {
+            const container = document.getElementById('cardViewContainer');
+            let html = '';
+
+            state.rows.forEach((row, rIdx) => {
+                // 해당 행에서 이미지가 있는 첫 번째 셀을 대표 커버 이미지로 선택
+                let coverCellInfo = null;
+                row.forEach((cell, cIdx) => {
+                    if (!coverCellInfo && state.columns[cIdx]?.searchEnabled && cell.images.length > 0) {
+                        coverCellInfo = { cell, cIdx, img: cell.images[cell.selectedIndex] };
+                    }
+                });
+
+                const titleText = row[0]?.text || `항목 #${rIdx + 1}`;
+                const fallbackUrl = `https://placehold.co/500x320/f1f5f9/64748b?text=${encodeURIComponent(titleText.slice(0, 14))}`;
+
+                html += `
+                    <article class="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col">
+                        <!-- 카드 상단 대표 이미지 -->
+                        <div class="relative h-44 bg-slate-100 border-b border-slate-100 overflow-hidden group cursor-pointer"
+                            onclick="${coverCellInfo ? `openImageModal(${rIdx}, ${coverCellInfo.cIdx})` : `searchCellImage(${rIdx}, 0, true)`}">
+                            ${coverCellInfo ? `
+                                <img src="${coverCellInfo.img.thumbUrl}" alt="${escapeHtml(titleText)}"
+                                    onerror="this.onerror=null; this.src='${fallbackUrl}';"
+                                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                                <div class="absolute top-2.5 right-2.5 px-2 py-1 rounded-lg bg-slate-900/65 backdrop-blur-md text-white text-[10px] font-medium">
+                                    ${escapeHtml(state.columns[coverCellInfo.cIdx].name)}
+                                </div>
+                            ` : `
+                                <div class="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
+                                    <i class="fa-regular fa-image text-2xl"></i>
+                                    <span class="text-xs">클릭하여 이미지 검색</span>
+                                </div>
+                            `}
+                        </div>
+
+                        <!-- 카드 본문 (모든 열의 값 및 서브 썸네일) -->
+                        <div class="p-4 flex-1 flex flex-col gap-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <h3 class="font-bold text-slate-900 text-base leading-snug">${escapeHtml(titleText)}</h3>
+                                <span class="text-xs font-semibold text-slate-400 shrink-0">#${rIdx + 1}</span>
+                            </div>
+
+                            <div class="flex flex-col gap-2.5 mt-auto pt-2 border-t border-slate-100">
+                                ${row.map((cell, cIdx) => {
+                                    const col = state.columns[cIdx];
+                                    const subImg = col?.searchEnabled && cell.images[cell.selectedIndex];
+                                    return `
+                                        <div class="flex items-center justify-between gap-2 text-xs">
+                                            <span class="text-slate-400 font-medium shrink-0">${escapeHtml(col.name)}</span>
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <span class="text-slate-700 font-semibold truncate">${escapeHtml(cell.text || '-')}</span>
+                                                ${subImg ? `
+                                                    <img src="${subImg.thumbUrl}" onclick="openImageModal(${rIdx}, ${cIdx})"
+                                                        class="w-7 h-7 rounded-md object-cover border border-slate-200 cursor-pointer shrink-0 hover:scale-110 transition-transform"
+                                                        title="클릭하여 이미지 변경">
+                                                ` : ''}
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                    </article>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function updateStatusSummary() {
+            const summaryEl = document.getElementById('statusSummary');
+            let totalSearchable = 0;
+            let loadedCount = 0;
+
+            state.rows.forEach(row => {
+                row.forEach((cell, cIdx) => {
+                    if (state.columns[cIdx]?.searchEnabled && cell.text.trim()) {
+                        totalSearchable++;
+                        if (cell.images.length > 0) loadedCount++;
+                    }
+                });
+            });
+
+            summaryEl.textContent = `${state.rows.length}행 × ${state.columns.length}열 · 이미지 ${loadedCount}/${totalSearchable}개 완료`;
+        }
+
+        /**
+         * ============================================================================
+         * 5. 라이트박스 모달 (후보 이미지 교체 & 커스텀 재검색)
+         * ============================================================================
+         */
+
+        function openImageModal(rowIndex, colIndex) {
+            const cell = state.rows[rowIndex]?.[colIndex];
+            const col = state.columns[colIndex];
+            if (!cell || !col) return;
+
+            state.modalTarget = { rowIndex, colIndex };
+
+            const initialQuery = cell.customQuery || cell.matchedQuery || buildCombinedQuery(cell.text) || cell.text || '';
+            document.getElementById('modalColBadge').textContent = col.name;
+            document.getElementById('modalCellTitle').textContent = cell.text || '(빈 셀)';
+            document.getElementById('modalCustomQueryInput').value = initialQuery;
+            document.getElementById('modalDirectUrlInput').value = '';
+
+            const googleLink = document.getElementById('modalGoogleSearchLink');
+            if (googleLink) {
+                googleLink.href = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(initialQuery)}`;
+            }
+
+            renderModalContent();
+            document.getElementById('imageModal').classList.remove('hidden');
+        }
+
+        function renderModalContent() {
+            if (!state.modalTarget) return;
+            const { rowIndex, colIndex } = state.modalTarget;
+            const cell = state.rows[rowIndex]?.[colIndex];
+            if (!cell) return;
+
+            const previewImg = document.getElementById('modalPreviewImg');
+            const placeholder = document.getElementById('modalNoImgPlaceholder');
+            const sourceLink = document.getElementById('modalSourceLink');
+            const sourceText = document.getElementById('modalSourceText');
+            const grid = document.getElementById('modalCandidatesGrid');
+            const countLabel = document.getElementById('modalCandidateCount');
+            const matchedBadge = document.getElementById('modalMatchedQueryBadge');
+            const matchedText = document.getElementById('modalMatchedQueryText');
+
+            if (cell.matchedQuery) {
+                matchedText.textContent = cell.usedFallback
+                    ? `검색어: ${cell.matchedQuery} (원본 대체)`
+                    : `검색어: ${cell.matchedQuery}`;
+                matchedBadge.classList.remove('hidden');
+                matchedBadge.classList.add('inline-flex');
+            } else {
+                matchedBadge.classList.add('hidden');
+                matchedBadge.classList.remove('inline-flex');
+            }
+
+            const current = cell.images[cell.selectedIndex];
+            if (current) {
+                previewImg.src = current.fullUrl || current.thumbUrl;
+                previewImg.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                placeholder.classList.remove('flex');
+
+                if (current.sourceUrl) {
+                    sourceLink.href = current.sourceUrl;
+                    sourceText.textContent = current.sourceName || '출처 보기';
+                    sourceLink.classList.remove('hidden');
+                } else {
+                    sourceLink.classList.add('hidden');
+                }
+            } else {
+                previewImg.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+                placeholder.classList.add('flex');
+                sourceLink.classList.add('hidden');
+            }
+
+            countLabel.textContent = `${cell.images.length}개의 결과`;
+
+            grid.innerHTML = cell.images.map((img, idx) => {
+                const isSelected = idx === cell.selectedIndex;
+                return `
+                    <button onclick="selectCandidateInModal(${idx})"
+                        class="relative aspect-square rounded-xl overflow-hidden border-2 transition-all ${isSelected ? 'border-brand-600 ring-2 ring-brand-500/30 scale-[0.98]' : 'border-slate-200 hover:border-brand-400 opacity-80 hover:opacity-100'}">
+                        <img src="${img.thumbUrl}" alt="후보 ${idx + 1}" class="w-full h-full object-cover">
+                        ${isSelected ? `
+                            <span class="absolute top-1 right-1 w-4 h-4 rounded-full bg-brand-600 text-white text-[9px] flex items-center justify-center shadow">
+                                <i class="fa-solid fa-check"></i>
+                            </span>
+                        ` : ''}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectCandidateInModal(candidateIdx) {
+            if (!state.modalTarget) return;
+            const { rowIndex, colIndex } = state.modalTarget;
+            const cell = state.rows[rowIndex]?.[colIndex];
+            if (!cell) return;
+
+            cell.selectedIndex = candidateIdx;
+            renderModalContent();
+            renderViews();
+        }
+
+        async function reSearchFromModal() {
+            if (!state.modalTarget) return;
+            const { rowIndex, colIndex } = state.modalTarget;
+            const cell = state.rows[rowIndex]?.[colIndex];
+            const query = document.getElementById('modalCustomQueryInput').value.trim();
+
+            if (!query) {
+                showToast('검색할 키워드를 입력해주세요.', 'error');
+                return;
+            }
+
+            const googleLink = document.getElementById('modalGoogleSearchLink');
+            if (googleLink) {
+                googleLink.href = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(query)}`;
+            }
+
+            const btn = document.getElementById('modalReSearchBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> 검색 중';
+
+            cell.customQuery = query;
+            await searchCellImage(rowIndex, colIndex, true, query);
+
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> <span>재검색</span>';
+            renderModalContent();
+        }
+
+        function applyDirectImageUrl() {
+            if (!state.modalTarget) return;
+            const { rowIndex, colIndex } = state.modalTarget;
+            const cell = state.rows[rowIndex]?.[colIndex];
+            const urlInput = document.getElementById('modalDirectUrlInput');
+            const rawUrl = (urlInput?.value || '').trim();
+
+            if (!cell || !rawUrl) {
+                showToast('적용할 이미지 주소(URL)를 붙여넣어 주세요.', 'error');
+                return;
+            }
+
+            try {
+                new URL(rawUrl);
+            } catch (_) {
+                showToast('올바른 http:// 또는 https:// 이미지 주소를 입력해주세요.', 'error');
+                return;
+            }
+
+            const newImgEntry = {
+                thumbUrl: rawUrl,
+                fullUrl: rawUrl,
+                title: `${cell.text || '직접 입력 이미지'} (사용자 지정 URL)`,
+                sourceName: '직접 입력 URL',
+                sourceUrl: rawUrl
+            };
+
+            cell.images = [newImgEntry, ...cell.images];
+            cell.selectedIndex = 0;
+            cell.status = 'done';
+            cell.matchedQuery = '사용자 URL 지정';
+            cell.usedFallback = false;
+
+            urlInput.value = '';
+            renderModalContent();
+            renderViews();
+            updateStatusSummary();
+            showToast('입력한 이미지 주소가 셀에 적용되었습니다!', 'success');
+        }
+
+        function removeCurrentCellImage() {
+            if (!state.modalTarget) return;
+            const { rowIndex, colIndex } = state.modalTarget;
+            const cell = state.rows[rowIndex]?.[colIndex];
+            if (cell) {
+                cell.images = [];
+                cell.selectedIndex = 0;
+                cell.status = 'idle';
+            }
+            closeImageModal();
+            renderViews();
+            updateStatusSummary();
+            showToast('해당 셀의 이미지를 제거했습니다.', 'info');
+        }
+
+        function closeImageModal() {
+            document.getElementById('imageModal').classList.add('hidden');
+            state.modalTarget = null;
+        }
+
+        function closeImageModalOnBackdrop(event) {
+            if (event.target.id === 'imageModal') {
+                closeImageModal();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. CSV / 엑셀(TSV) 붙여넣기 파싱 및 전역 Paste 지원
+         * ============================================================================
+         */
+
+        function parseTabularText(rawText) {
+            const lines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(line => line.trim() !== '');
+            if (lines.length === 0) return [];
+
+            // 탭(\t)이 포함되어 있으면 엑셀/스프레드시트 TSV로 판단, 아니면 CSV 파싱
+            const isTSV = lines[0].includes('\t');
+            return lines.map(line => {
+                if (isTSV) {
+                    return line.split('\t').map(cell => cell.trim());
+                } else {
+                    // 따옴표로 감싸진 쉼표를 고려한 CSV 파싱
+                    const result = [];
+                    let current = '';
+                    let inQuotes = false;
+                    for (let i = 0; i < line.length; i++) {
+                        const char = line[i];
+                        if (char === '"') {
+                            inQuotes = !inQuotes;
+                        } else if (char === ',' && !inQuotes) {
+                            result.push(current.trim());
+                            current = '';
+                        } else {
+                            current += char;
+                        }
+                    }
+                    result.push(current.trim());
+                    return result;
+                }
+            });
+        }
+
+        function openPasteModal() {
+            document.getElementById('pasteTextarea').value = '';
+            document.getElementById('pasteModal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('pasteTextarea').focus(), 50);
+        }
+
+        function closePasteModal() {
+            document.getElementById('pasteModal').classList.add('hidden');
+        }
+
+        function applyPastedData() {
+            const raw = document.getElementById('pasteTextarea').value;
+            const useFirstRowAsHeader = document.getElementById('pasteFirstRowHeader').checked;
+            const matrix = parseTabularText(raw);
+
+            if (matrix.length === 0) {
+                showToast('붙여넣을 데이터가 없습니다.', 'error');
+                return;
+            }
+
+            const maxCols = Math.max(...matrix.map(r => r.length));
+
+            if (useFirstRowAsHeader && matrix.length > 1) {
+                const headerRow = matrix[0];
+                state.columns = Array.from({ length: maxCols }, (_, idx) => ({
+                    id: `col_${Date.now()}_${idx}`,
+                    name: headerRow[idx] || `열 ${idx + 1}`,
+                    searchEnabled: true
+                }));
+                const dataRows = matrix.slice(1);
+                state.rows = dataRows.map(r =>
+                    Array.from({ length: maxCols }, (_, idx) => createEmptyCell(r[idx] || ''))
+                );
+            } else {
+                state.columns = Array.from({ length: maxCols }, (_, idx) => ({
+                    id: `col_${Date.now()}_${idx}`,
+                    name: `열 ${idx + 1}`,
+                    searchEnabled: true
+                }));
+                state.rows = matrix.map(r =>
+                    Array.from({ length: maxCols }, (_, idx) => createEmptyCell(r[idx] || ''))
+                );
+            }
+
+            closePasteModal();
+            renderViews();
+            updateStatusSummary();
+            showToast(`${state.rows.length}행 × ${state.columns.length}열 데이터를 불러왔습니다.`, 'success');
+            searchAllCells(false);
+        }
+
+        // 전역 Ctrl+V 붙여넣기 핸들러 (여러 줄/탭 데이터가 클립보드에 있을 때 자동 확장)
+        document.addEventListener('paste', (e) => {
+            // 모달이 열려 있으면 기본 textarea 동작 유지
+            if (!document.getElementById('pasteModal').classList.contains('hidden') ||
+                !document.getElementById('imageModal').classList.contains('hidden')) {
+                return;
+            }
+
+            const text = (e.clipboardData || window.clipboardData).getData('text');
+            if (!text) return;
+
+            // 단일 셀 텍스트가 아닌 다중 행 또는 탭 구분 엑셀 데이터인 경우
+            if (text.includes('\t') || text.trim().includes('\n')) {
+                e.preventDefault();
+                const matrix = parseTabularText(text);
+                if (matrix.length === 0) return;
+
+                // 현재 포커스된 셀 위치 확인 (없으면 0, 0부터 덮어쓰기/확장)
+                const activeEl = document.activeElement;
+                let startRow = 0;
+                let startCol = 0;
+                if (activeEl && activeEl.dataset && activeEl.dataset.row !== undefined) {
+                    startRow = parseInt(activeEl.dataset.row, 10);
+                    startCol = parseInt(activeEl.dataset.col, 10);
+                }
+
+                const neededRows = startRow + matrix.length;
+                const neededCols = startCol + Math.max(...matrix.map(r => r.length));
+
+                // 열 자동 확장
+                while (state.columns.length < neededCols) {
+                    const idx = state.columns.length + 1;
+                    state.columns.push({ id: `col_${Date.now()}_${idx}`, name: `열 ${idx}`, searchEnabled: true });
+                    state.rows.forEach(r => r.push(createEmptyCell('')));
+                }
+
+                // 행 자동 확장
+                while (state.rows.length < neededRows) {
+                    state.rows.push(state.columns.map(() => createEmptyCell('')));
+                }
+
+                // 데이터 채우기
+                matrix.forEach((rowVals, rOffset) => {
+                    rowVals.forEach((val, cOffset) => {
+                        const targetCell = state.rows[startRow + rOffset][startCol + cOffset];
+                        targetCell.text = val;
+                        targetCell.images = [];
+                        targetCell.status = 'idle';
+                        targetCell.customQuery = '';
+                    });
+                });
+
+                renderViews();
+                updateStatusSummary();
+                showToast(`클립보드 표(${matrix.length}행)가 자동으로 적용되었습니다!`, 'success');
+                searchAllCells(false);
+            }
+        });
+
+        /**
+         * ============================================================================
+         * 7. 내보내기 (CSV 다운로드, HTML 표 복사, Markdown 복사)
+         * ============================================================================
+         */
+
+        function toggleExportMenu() {
+            document.getElementById('exportMenu').classList.toggle('hidden');
+        }
+
+        // 파일명에 사용할 수 없는 특수문자 정리
+        function sanitizeFilename(str) {
+            return String(str || 'image')
+                .replace(/[\\/:*?"<>|]/g, '_')
+                .replace(/\s+/g, '_')
+                .slice(0, 50);
+        }
+
+        // 이미지 URL을 Blob으로 안전하게 가져오기 (직접 fetch -> 썸네일/Canvas 폴백 지원)
+        async function fetchImageBlobSafe(imgObj) {
+            const candidateUrls = [imgObj.fullUrl, imgObj.thumbUrl].filter(Boolean);
+
+            for (const url of candidateUrls) {
+                try {
+                    const res = await fetch(url, { mode: 'cors' });
+                    if (res.ok) {
+                        const blob = await res.blob();
+                        if (blob && blob.size > 0 && blob.type.startsWith('image/')) {
+                            const ext = blob.type.includes('png') ? 'png'
+                                : blob.type.includes('webp') ? 'webp'
+                                : blob.type.includes('gif') ? 'gif'
+                                : 'jpg';
+                            return { blob, ext };
+                        }
+                    }
+                } catch (_) {
+                    // CORS 차단 시 다음 URL 또는 Canvas 변환 시도
+                }
+            }
+
+            // 2차 시도: Image 엘리먼트(crossOrigin="anonymous") + Canvas 렌더링으로 추출
+            for (const url of candidateUrls) {
+                try {
+                    const blob = await new Promise((resolve, reject) => {
+                        const image = new Image();
+                        image.crossOrigin = 'anonymous';
+                        image.onload = () => {
+                            try {
+                                const canvas = document.createElement('canvas');
+                                canvas.width = image.naturalWidth || 500;
+                                canvas.height = image.naturalHeight || 350;
+                                const ctx = canvas.getContext('2d');
+                                ctx.drawImage(image, 0, 0);
+                                canvas.toBlob(b => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/jpeg', 0.92);
+                            } catch (e) {
+                                reject(e);
+                            }
+                        };
+                        image.onerror = reject;
+                        image.src = url;
+                    });
+                    if (blob) return { blob, ext: 'jpg' };
+                } catch (_) {
+                    // 다음 후보 시도
+                }
+            }
+
+            return null;
+        }
+
+        // 검색된 모든 이미지를 ZIP 파일로 일괄 압축 다운로드
+        async function exportImagesZip() {
+            document.getElementById('exportMenu').classList.add('hidden');
+
+            if (typeof JSZip === 'undefined') {
+                showToast('ZIP 압축 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해주세요.', 'error');
+                return;
+            }
+
+            // 다운로드할 유효 이미지 목록 수집
+            const targets = [];
+            state.rows.forEach((row, rIdx) => {
+                row.forEach((cell, cIdx) => {
+                    const col = state.columns[cIdx];
+                    const img = col?.searchEnabled && cell.images[cell.selectedIndex];
+                    if (img && !img.isFallback && (img.fullUrl || img.thumbUrl)) {
+                        targets.push({
+                            rIdx,
+                            cIdx,
+                            colName: col.name,
+                            cellText: cell.text || `항목_${rIdx + 1}`,
+                            img
+                        });
+                    }
+                });
+            });
+
+            if (targets.length === 0) {
+                showToast('ZIP으로 다운로드할 검색된 이미지가 없습니다.', 'error');
+                return;
+            }
+
+            const progressContainer = document.getElementById('globalProgressContainer');
+            const progressBar = document.getElementById('globalProgressBar');
+            progressContainer.classList.remove('hidden');
+            progressBar.style.width = '5%';
+
+            showToast(`총 ${targets.length}개의 이미지를 ZIP으로 압축하는 중입니다...`, 'info');
+
+            const zip = new JSZip();
+            const imgFolder = zip.folder('images');
+            const usedNames = new Set();
+            const failedList = [];
+            let successCount = 0;
+            let processed = 0;
+
+            const concurrency = 4;
+            for (let i = 0; i < targets.length; i += concurrency) {
+                const batch = targets.slice(i, i + concurrency);
+                await Promise.all(batch.map(async (item) => {
+                    const result = await fetchImageBlobSafe(item.img);
+                    if (result && result.blob) {
+                        const rowNum = String(item.rIdx + 1).padStart(2, '0');
+                        const baseName = `${rowNum}_${sanitizeFilename(item.colName)}_${sanitizeFilename(item.cellText)}`;
+                        let finalName = `${baseName}.${result.ext}`;
+                        let dupIdx = 2;
+                        while (usedNames.has(finalName.toLowerCase())) {
+                            finalName = `${baseName}_${dupIdx}.${result.ext}`;
+                            dupIdx++;
+                        }
+                        usedNames.add(finalName.toLowerCase());
+                        imgFolder.file(finalName, result.blob);
+                        successCount++;
+                    } else {
+                        failedList.push(`[${item.rIdx + 1}행 - ${item.colName}] ${item.cellText}: ${item.img.fullUrl || item.img.thumbUrl}`);
+                    }
+                    processed++;
+                    progressBar.style.width = `${Math.round((processed / targets.length) * 100)}%`;
+                }));
+            }
+
+            if (successCount === 0) {
+                progressContainer.classList.add('hidden');
+                progressBar.style.width = '0%';
+                showToast('외부 서버 보안(CORS) 제한으로 이미지를 파일로 변환할 수 없습니다.', 'error');
+                return;
+            }
+
+            if (failedList.length > 0) {
+                zip.file('다운로드_제외된_외부링크_목록.txt',
+                    `외부 사이트의 CORS 보안 정책으로 인해 브라우저에서 직접 다운로드되지 않은 이미지 URL 목록입니다:\n\n${failedList.join('\n')}`
+                );
+            }
+
+            try {
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                const url = URL.createObjectURL(zipBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `table-images-${new Date().toISOString().slice(0, 10)}.zip`;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                const msg = failedList.length > 0
+                    ? `${successCount}개 이미지 ZIP 다운로드 완료! (${failedList.length}개 외부 링크는 안내 텍스트로 포함됨)`
+                    : `총 ${successCount}개 이미지가 ZIP 파일로 다운로드되었습니다!`;
+                showToast(msg, 'success');
+            } catch (err) {
+                console.error('ZIP generation error:', err);
+                showToast('ZIP 파일 생성 중 오류가 발생했습니다.', 'error');
+            } finally {
+                setTimeout(() => {
+                    progressContainer.classList.add('hidden');
+                    progressBar.style.width = '0%';
+                }, 600);
+            }
+        }
+
+        // 바깥 클릭 시 드롭다운 닫기
+        document.addEventListener('click', (e) => {
+            const container = document.getElementById('exportDropdownContainer');
+            if (container && !container.contains(e.target)) {
+                document.getElementById('exportMenu').classList.add('hidden');
+            }
+        });
+
+        function exportCSV() {
+            document.getElementById('exportMenu').classList.add('hidden');
+            const headers = [];
+            state.columns.forEach(col => {
+                headers.push(`"${col.name.replace(/"/g, '""')}"`);
+                if (col.searchEnabled) {
+                    headers.push(`"${col.name.replace(/"/g, '""')}_이미지URL"`);
+                }
+            });
+
+            const lines = [headers.join(',')];
+            state.rows.forEach(row => {
+                const cols = [];
+                row.forEach((cell, cIdx) => {
+                    cols.push(`"${(cell.text || '').replace(/"/g, '""')}"`);
+                    if (state.columns[cIdx]?.searchEnabled) {
+                        const imgUrl = cell.images[cell.selectedIndex]?.fullUrl || cell.images[cell.selectedIndex]?.thumbUrl || '';
+                        cols.push(`"${imgUrl.replace(/"/g, '""')}"`);
+                    }
+                });
+                lines.push(cols.join(','));
+            });
+
+            // 한글 깨짐 방지용 UTF-8 BOM 추가
+            const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `table-images-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('이미지 URL이 포함된 CSV 파일이 다운로드되었습니다.', 'success');
+        }
+
+        function copyHTMLTable() {
+            document.getElementById('exportMenu').classList.add('hidden');
+            let html = '<table border="1" style="border-collapse: collapse; width: 100%; font-family: sans-serif;">\n  <thead>\n    <tr style="background-color: #f8fafc;">\n';
+            state.columns.forEach(col => {
+                html += `      <th style="padding: 10px; border: 1px solid #cbd5e1;">${escapeHtml(col.name)}</th>\n`;
+            });
+            html += '    </tr>\n  </thead>\n  <tbody>\n';
+
+            state.rows.forEach(row => {
+                html += '    <tr>\n';
+                row.forEach((cell, cIdx) => {
+                    const img = state.columns[cIdx]?.searchEnabled && cell.images[cell.selectedIndex];
+                    html += '      <td style="padding: 10px; border: 1px solid #cbd5e1; text-align: center;">\n';
+                    if (img) {
+                        html += `        <img src="${img.thumbUrl}" alt="${escapeHtml(cell.text)}" style="width: 120px; height: 80px; object-fit: cover; border-radius: 6px; display: block; margin: 0 auto 6px;">\n`;
+                    }
+                    html += `        <div>${escapeHtml(cell.text)}</div>\n      </td>\n`;
+                });
+                html += '    </tr>\n';
+            });
+            html += '  </tbody>\n</table>';
+
+            copyTextToClipboard(html, 'HTML 표 코드가 클립보드에 복사되었습니다!');
+        }
+
+        function copyMarkdownTable() {
+            document.getElementById('exportMenu').classList.add('hidden');
+            const headerNames = state.columns.map(c => c.name);
+            const lines = [
+                `| ${headerNames.join(' | ')} |`,
+                `| ${headerNames.map(() => '---').join(' | ')} |`
+            ];
+
+            state.rows.forEach(row => {
+                const cells = row.map((cell, cIdx) => {
+                    const img = state.columns[cIdx]?.searchEnabled && cell.images[cell.selectedIndex];
+                    const text = (cell.text || '').replace(/\|/g, '\\|');
+                    return img ? `![${text}](${img.thumbUrl})<br>${text}` : text;
+                });
+                lines.push(`| ${cells.join(' | ')} |`);
+            });
+
+            copyTextToClipboard(lines.join('\n'), 'Markdown 표가 클립보드에 복사되었습니다!');
+        }
+
+        function copyTextToClipboard(text, successMessage) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMessage, 'success');
+            } catch (err) {
+                showToast('복사에 실패했습니다.', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        /**
+         * ============================================================================
+         * 8. 유틸리티 및 초기화
+         * ============================================================================
+         */
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-slate-900 text-white border-emerald-500/40',
+                error: 'bg-rose-600 text-white border-rose-400',
+                info: 'bg-slate-800 text-white border-slate-700'
+            };
+            const icons = {
+                success: 'fa-circle-check text-emerald-400',
+                error: 'fa-circle-exclamation text-white',
+                info: 'fa-circle-info text-brand-400'
+            };
+
+            toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 transform translate-y-2 opacity-0 transition-all duration-300 ${styles[type] || styles.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // 초기 실행: 세계의 랜드마크 샘플 로드 및 자동 이미지 검색
+        window.addEventListener('DOMContentLoaded', () => {
+            syncEngineBadgeUI();
+            loadPreset('landmarks');
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,1775 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>일괄 이미지 비율 크롭 스튜디오 — Batch Image Cropper</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- JSZip & FileSaver for ZIP Upload & Batch Download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            surface: '#F8F9FA',
+            charcoal: '#1E2025',
+            charcoalLight: '#2A2D34',
+            accent: '#2563EB',
+            accentHover: '#1D4ED8',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* 커스텀 스크롤바 및 캔버스 인터랙션 보조 스타일 */
+    body {
+      background-color: #F8F9FA;
+      color: #1E2025;
+      -webkit-font-smoothing: antialiased;
+    }
+    .checkerboard {
+      background-color: #18191C;
+      background-image:
+        linear-gradient(45deg, #222429 25%, transparent 25%),
+        linear-gradient(-45deg, #222429 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #222429 75%),
+        linear-gradient(-45deg, transparent 75%, #222429 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    .preview-checkerboard {
+      background-color: #ECEEF2;
+      background-image:
+        linear-gradient(45deg, #E2E5EB 25%, transparent 25%),
+        linear-gradient(-45deg, #E2E5EB 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #E2E5EB 75%),
+        linear-gradient(-45deg, transparent 75%, #E2E5EB 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0px;
+    }
+    /* 드래그 오버 하이라이트 */
+    .drop-active {
+      border-color: #2563EB !important;
+      background-color: rgba(37, 99, 235, 0.06) !important;
+    }
+    /* 터치 스크롤 간섭 방지 (크롭 캔버스 내부) */
+    #cropCanvas {
+      touch-action: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans">
+
+  <!-- 상단 다크 차콜 헤더 -->
+  <header class="bg-charcoal text-white border-b border-gray-800 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-sm">
+          <i data-lucide="crop" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">일괄 이미지 비율 크롭 스튜디오</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-800 text-gray-300 border border-gray-700">
+              Batch Cropper
+            </span>
+          </div>
+          <p class="text-xs text-gray-400 hidden md:block">기준 이미지에서 비율·위치를 지정하면 모든 이미지에 동일한 기준으로 일괄 적용됩니다</p>
+        </div>
+      </div>
+
+      <!-- 상단 빠른 액션 버튼 -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <label for="fileInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-charcoalLight hover:bg-gray-700 text-gray-100 text-xs sm:text-sm font-medium border border-gray-700 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>이미지 / ZIP 추가</span>
+        </label>
+        <input id="fileInput" type="file" multiple accept="image/*,.zip" class="hidden" />
+
+        <button id="clearAllBtn" type="button" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-transparent hover:bg-red-500/10 text-gray-300 hover:text-red-400 text-xs sm:text-sm font-medium border border-gray-700 transition" title="모든 이미지 비우기">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">전체 삭제</span>
+        </button>
+
+        <button id="headerDownloadBtn" type="button" disabled class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>일괄 크롭 & ZIP 다운로드</span>
+          <span id="headerCountBadge" class="hidden px-1.5 py-0.2 rounded-md bg-blue-800 text-blue-100 text-xs font-bold">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 메인 작업 공간 -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5">
+
+    <!-- 초기 빈 상태 (드롭존) -->
+    <section id="emptyDropZone" class="bg-white border-2 border-dashed border-gray-300 rounded-2xl p-8 sm:p-16 text-center transition-all cursor-pointer hover:border-blue-500 hover:bg-blue-50/30 my-4">
+      <div class="max-w-lg mx-auto flex flex-col items-center">
+        <div class="w-16 h-16 rounded-2xl bg-gray-100 text-charcoal flex items-center justify-center mb-5 shadow-inner">
+          <i data-lucide="images" class="w-8 h-8 text-blue-600"></i>
+        </div>
+        <h2 class="text-xl sm:text-2xl font-bold text-charcoal mb-2">크롭할 이미지 또는 ZIP 파일을 끌어다 놓으세요</h2>
+        <p class="text-sm text-gray-500 mb-6 leading-relaxed">
+          JPG, PNG, WEBP 등 여러 장의 이미지를 한 번에 올리거나 이미지가 담긴 <strong>.zip 압축 파일</strong>을 업로드할 수 있습니다.<br />
+          모든 작업은 브라우저 내에서 로컬로 처리되어 서버로 전송되지 않습니다.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button type="button" id="emptySelectBtn" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-charcoal hover:bg-gray-800 text-white text-sm font-semibold shadow-sm transition">
+            <i data-lucide="folder-open" class="w-4 h-4"></i>
+            <span>파일 선택하기 (이미지 / ZIP)</span>
+          </button>
+          <button type="button" id="loadSampleBtn" class="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium transition">
+            <i data-lucide="sparkles" class="w-4 h-4 text-blue-600"></i>
+            <span>샘플 이미지 4장으로 바로 체험</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 에디터 & 갤러리 워크스페이스 (이미지 로드 시 표시) -->
+    <div id="workspace" class="hidden flex flex-col gap-6">
+
+      <!-- 상단 2단 레이아웃: 좌측 마스터 크롭 캔버스 + 우측 비율/일괄 설정 패널 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- 좌측 (8컬럼): 기준 이미지 인터랙티브 마스터 크롭 캔버스 -->
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-gray-200/90 shadow-sm overflow-hidden flex flex-col">
+          <!-- 캔버스 상단 툴바 -->
+          <div class="px-4 py-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 bg-white">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="editorModeBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-charcoal text-white text-xs font-semibold shrink-0">
+                <i data-lucide="star" class="w-3.5 h-3.5 text-amber-400"></i>
+                기준 이미지 편집 중
+              </span>
+              <span id="activeFileName" class="text-sm font-medium text-gray-700 truncate max-w-[180px] sm:max-w-xs">image.jpg</span>
+              <span id="activeFileDimensions" class="text-xs text-gray-400 font-mono shrink-0">0 × 0</span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button id="toggleGridBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium border border-blue-200 transition" title="3분할 가이드라인 표시/숨김">
+                <i data-lucide="grid-3x3" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">3분할 격자</span>
+              </button>
+              <button id="centerCropBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium transition" title="크롭 영역을 정중앙으로 이동">
+                <i data-lucide="align-center-horizontal" class="w-3.5 h-3.5"></i>
+                <span>정중앙 정렬</span>
+              </button>
+              <button id="maxFitCropBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium transition" title="현재 비율로 이미지 내 최대 영역 맞추기">
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                <span>최대 영역</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 인터랙티브 캔버스 영역 -->
+          <div id="canvasWrapper" class="relative w-full h-[360px] sm:h-[460px] lg:h-[510px] checkerboard flex items-center justify-center overflow-hidden">
+            <canvas id="cropCanvas" class="block w-full h-full"></canvas>
+
+            <!-- 개별 미세 조정 중일 때 안내 배너 -->
+            <div id="overrideNoticeBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-amber-500/95 text-white px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-md flex items-center gap-2 backdrop-blur-sm">
+              <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+              <span>개별 위치 미세 조정 모드 (이 사진만 별도 위치 적용)</span>
+              <button id="resetSingleOverrideBtn" type="button" class="underline hover:text-amber-100 ml-1">기준값으로 복원</button>
+            </div>
+
+            <!-- 하단 실시간 좌표/크롭 크기 HUD -->
+            <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+              <div class="bg-black/70 text-white/90 backdrop-blur-md px-3 py-1.5 rounded-lg text-[11px] font-mono flex items-center gap-3">
+                <span id="hudCropPx">크롭: 0 × 0 px</span>
+                <span class="text-gray-400">|</span>
+                <span id="hudCropPct">비율 위치: X 0%, Y 0% (W 100%, H 100%)</span>
+              </div>
+              <div class="hidden sm:block bg-black/70 text-gray-200 backdrop-blur-md px-2.5 py-1.5 rounded-lg text-[11px]">
+                드래그: 이동 · 모서리/변: 크기 조절
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측 (4컬럼): 비율 프리셋, 일괄 규칙, 내보내기 설정 -->
+        <div class="lg:col-span-4 flex flex-col gap-4">
+
+          <!-- 카드 1: 비율 프리셋 선택 -->
+          <div class="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-charcoal flex items-center gap-1.5">
+                <i data-lucide="aspect-ratio" class="w-4 h-4 text-blue-600"></i>
+                <span>크롭 비율 프리셋</span>
+              </h3>
+              <button id="swapRatioBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium transition" title="가로/세로 비율 반전">
+                <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+                <span>가로/세로 반전</span>
+              </button>
+            </div>
+
+            <!-- 프리셋 그리드 -->
+            <div id="presetGrid" class="grid grid-cols-4 gap-2">
+              <!-- JS로 동적 렌더링 -->
+            </div>
+
+            <!-- 사용자 직접 비율 입력 -->
+            <div class="mt-3 pt-3 border-t border-gray-100 flex items-center gap-2">
+              <span class="text-xs text-gray-500 shrink-0">직접 비율:</span>
+              <input id="customRatioW" type="number" min="1" max="9999" placeholder="가로" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 text-center" />
+              <span class="text-gray-400 font-bold">:</span>
+              <input id="customRatioH" type="number" min="1" max="9999" placeholder="세로" class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 text-center" />
+              <button id="applyCustomRatioBtn" type="button" class="px-3 py-1.5 rounded-lg bg-charcoal hover:bg-gray-800 text-white text-xs font-medium shrink-0 transition">
+                적용
+              </button>
+            </div>
+          </div>
+
+          <!-- 카드 2: 일괄 적용 기준 모드 -->
+          <div class="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-charcoal flex items-center gap-1.5">
+                <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
+                <span>일괄 적용 방식</span>
+              </h3>
+              <button id="applyMasterToAllBtn" type="button" class="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline">
+                전체에 현재 기준 통일
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2">
+              <!-- 모드 A: 상대 위치/크기 기준 -->
+              <label class="relative flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition select-none" id="modeCardRelative">
+                <input type="radio" name="batchMode" value="relative" checked class="mt-0.5 accent-blue-600" />
+                <div class="text-xs">
+                  <div class="font-bold text-charcoal">비율 유지 + 설정한 상대 위치·여백 기준</div>
+                  <p class="text-gray-500 mt-0.5 leading-relaxed">기준 이미지에서 지정한 위치(X%, Y%)와 크기 비율을 유지한 채 동일한 종횡비로 자릅니다.</p>
+                </div>
+              </label>
+
+              <!-- 모드 B: 동일 비율 최대 영역 중앙 크롭 -->
+              <label class="relative flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition select-none" id="modeCardMaxCenter">
+                <input type="radio" name="batchMode" value="maxCenter" class="mt-0.5 accent-blue-600" />
+                <div class="text-xs">
+                  <div class="font-bold text-charcoal">비율 유지 최대 영역 중앙 크롭</div>
+                  <p class="text-gray-500 mt-0.5 leading-relaxed">가로·세로 비율이 다른 이미지가 섞여 있어도 손실 없이 꽉 차는 최대 크기로 중앙 정렬해 자릅니다.</p>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- 카드 3: 출력 포맷 및 해상도 설정 -->
+          <div class="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-4 sm:p-5">
+            <h3 class="text-sm font-bold text-charcoal flex items-center gap-1.5 mb-3">
+              <i data-lucide="settings-2" class="w-4 h-4 text-blue-600"></i>
+              <span>출력 포맷 및 품질</span>
+            </h3>
+
+            <div class="space-y-3 text-xs">
+              <!-- 포맷 선택 -->
+              <div class="flex items-center justify-between gap-2">
+                <label for="outputFormat" class="text-gray-600 font-medium">파일 포맷</label>
+                <select id="outputFormat" class="w-44 px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50 font-medium text-charcoal focus:outline-none focus:border-blue-500">
+                  <option value="original">원본 포맷 유지</option>
+                  <option value="image/jpeg">JPG (용량 최적화)</option>
+                  <option value="image/png">PNG (무손실·투명 유지)</option>
+                  <option value="image/webp">WEBP (고효율 웹 포맷)</option>
+                </select>
+              </div>
+
+              <!-- 품질 슬라이더 -->
+              <div id="qualityRow" class="flex items-center justify-between gap-2">
+                <label for="outputQuality" class="text-gray-600 font-medium">
+                  압축 품질 <span id="qualityValueLabel" class="text-blue-600 font-bold ml-1">92%</span>
+                </label>
+                <input id="outputQuality" type="range" min="40" max="100" value="92" class="w-44 accent-blue-600 cursor-pointer" />
+              </div>
+
+              <!-- 리사이즈 옵션 -->
+              <div class="flex items-center justify-between gap-2">
+                <label for="resizeMode" class="text-gray-600 font-medium">출력 크기</label>
+                <select id="resizeMode" class="w-44 px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50 font-medium text-charcoal focus:outline-none focus:border-blue-500">
+                  <option value="original">크롭된 원본 해상도 유지</option>
+                  <option value="fixedWidth">고정 가로 너비(px)로 통일</option>
+                </select>
+              </div>
+
+              <!-- 고정 너비 입력 -->
+              <div id="fixedWidthRow" class="hidden flex items-center justify-between gap-2 pt-1">
+                <label for="fixedWidthInput" class="text-gray-600 font-medium">목표 가로 너비 (px)</label>
+                <input id="fixedWidthInput" type="number" min="32" max="10000" value="1200" class="w-44 px-3 py-1.5 rounded-lg border border-gray-200 bg-white font-mono text-right focus:outline-none focus:border-blue-500" />
+              </div>
+            </div>
+
+            <!-- 메인 일괄 다운로드 버튼 -->
+            <button id="mainBatchDownloadBtn" type="button" class="mt-4 w-full py-3 px-4 rounded-xl bg-charcoal hover:bg-gray-800 text-white text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition">
+              <i data-lucide="archive" class="w-4 h-4 text-blue-400"></i>
+              <span id="mainDownloadLabel">전체 이미지 일괄 크롭 및 ZIP 다운로드</span>
+            </button>
+
+            <!-- 진행률 표시 바 -->
+            <div id="progressContainer" class="hidden mt-3">
+              <div class="flex justify-between text-[11px] text-gray-500 mb-1">
+                <span id="progressText">이미지 처리 중...</span>
+                <span id="progressPercent" class="font-bold text-blue-600">0%</span>
+              </div>
+              <div class="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div id="progressBar" class="h-full bg-blue-600 transition-all duration-150" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- 하단 섹션: 실시간 일괄 미리보기 갤러리 -->
+      <section class="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-base font-bold text-charcoal flex items-center gap-2">
+              <i data-lucide="layout-grid" class="w-4 h-4 text-blue-600"></i>
+              <span>실시간 일괄 크롭 미리보기</span>
+            </h2>
+            <span id="galleryCountPill" class="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-bold">0장</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- 미리보기 보기 모드 토글 -->
+            <div class="inline-flex rounded-xl bg-gray-100 p-1 text-xs font-medium">
+              <button id="viewCroppedBtn" type="button" class="px-3 py-1 rounded-lg bg-white text-charcoal shadow-sm transition">
+                크롭 결과 미리보기
+              </button>
+              <button id="viewOverlayBtn" type="button" class="px-3 py-1 rounded-lg text-gray-600 hover:text-charcoal transition">
+                원본 + 크롭 영역 표시
+              </button>
+            </div>
+
+            <button id="addMoreGalleryBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 hover:bg-gray-50 text-xs font-semibold text-gray-700 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>파일 추가</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="text-xs text-gray-500 mb-4">
+          카드를 클릭하면 해당 이미지를 편집 창에 불러와 위치를 개별 미세 조정하거나 새 기준 이미지로 지정할 수 있습니다.
+        </p>
+
+        <!-- 갤러리 그리드 -->
+        <div id="galleryGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+          <!-- JS로 이미지 카드 렌더링 -->
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- 푸터 -->
+  <footer class="border-t border-gray-200/80 bg-white mt-auto">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-400">
+      <span>일괄 이미지 비율 크롭 스튜디오 — 100% 브라우저 로컬 처리 (개인정보 및 원본 파일 외부 전송 없음)</span>
+      <span>드래그 앤 드롭 · ZIP 일괄 업로드 & 압축 다운로드 지원</span>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * 일괄 이미지 비율 크롭 스튜디오 (Batch Image Cropper)
+     * 모든 상태 관리, 마스터 캔버스 인터랙션, 일괄 비율 계산, 실시간 미리보기, ZIP 처리를 담당합니다.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. 애플리케이션 상태 정의
+      // =========================================================================
+      const PRESETS = [
+        { id: 'free', label: '자유 (Free)', ratio: null },
+        { id: '1:1', label: '1 : 1', ratio: 1 / 1 },
+        { id: '4:3', label: '4 : 3', ratio: 4 / 3 },
+        { id: '3:4', label: '3 : 4', ratio: 3 / 4 },
+        { id: '16:9', label: '16 : 9', ratio: 16 / 9 },
+        { id: '9:16', label: '9 : 16', ratio: 9 / 16 },
+        { id: '3:2', label: '3 : 2', ratio: 3 / 2 },
+        { id: '2:3', label: '2 : 3', ratio: 2 / 3 },
+      ];
+
+      const state = {
+        images: [], // { id, name, type, img, width, height, customRect: null | {x,y,w,h} }
+        masterId: null, // 기준 이미지 ID
+        activeId: null, // 현재 캔버스에서 보고/편집 중인 이미지 ID
+        aspectRatio: 1 / 1, // null이면 자유 비율, 숫자면 width/height 비율
+        activePresetId: '1:1',
+        // 정규화된 기준 크롭 사각형 (0 ~ 1 범위의 비율 좌표)
+        masterNormRect: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
+        batchMode: 'relative', // 'relative' | 'maxCenter'
+        showGrid: true,
+        galleryViewMode: 'cropped', // 'cropped' | 'overlay'
+        outputFormat: 'original',
+        outputQuality: 0.92,
+        resizeMode: 'original',
+        fixedWidth: 1200,
+        isProcessing: false
+      };
+
+      // 캔버스 드래그 인터랙션 상태
+      const dragState = {
+        active: false,
+        mode: null, // 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'create'
+        startX: 0,
+        startY: 0,
+        startRectPx: null, // { x, y, w, h } 이미지 픽셀 기준
+        imgDisplayBox: { x: 0, y: 0, w: 0, h: 0, scale: 1 } // 캔버스 내 이미지 렌더링 영역
+      };
+
+      // =========================================================================
+      // 2. DOM 요소 캐싱
+      // =========================================================================
+      const els = {
+        fileInput: document.getElementById('fileInput'),
+        emptyDropZone: document.getElementById('emptyDropZone'),
+        emptySelectBtn: document.getElementById('emptySelectBtn'),
+        loadSampleBtn: document.getElementById('loadSampleBtn'),
+        workspace: document.getElementById('workspace'),
+        clearAllBtn: document.getElementById('clearAllBtn'),
+        headerDownloadBtn: document.getElementById('headerDownloadBtn'),
+        headerCountBadge: document.getElementById('headerCountBadge'),
+        mainBatchDownloadBtn: document.getElementById('mainBatchDownloadBtn'),
+        mainDownloadLabel: document.getElementById('mainDownloadLabel'),
+        progressContainer: document.getElementById('progressContainer'),
+        progressText: document.getElementById('progressText'),
+        progressPercent: document.getElementById('progressPercent'),
+        progressBar: document.getElementById('progressBar'),
+
+        // 캔버스 및 컨트롤
+        canvasWrapper: document.getElementById('canvasWrapper'),
+        cropCanvas: document.getElementById('cropCanvas'),
+        editorModeBadge: document.getElementById('editorModeBadge'),
+        activeFileName: document.getElementById('activeFileName'),
+        activeFileDimensions: document.getElementById('activeFileDimensions'),
+        toggleGridBtn: document.getElementById('toggleGridBtn'),
+        centerCropBtn: document.getElementById('centerCropBtn'),
+        maxFitCropBtn: document.getElementById('maxFitCropBtn'),
+        overrideNoticeBanner: document.getElementById('overrideNoticeBanner'),
+        resetSingleOverrideBtn: document.getElementById('resetSingleOverrideBtn'),
+        hudCropPx: document.getElementById('hudCropPx'),
+        hudCropPct: document.getElementById('hudCropPct'),
+
+        // 프리셋 및 일괄 설정
+        presetGrid: document.getElementById('presetGrid'),
+        swapRatioBtn: document.getElementById('swapRatioBtn'),
+        customRatioW: document.getElementById('customRatioW'),
+        customRatioH: document.getElementById('customRatioH'),
+        applyCustomRatioBtn: document.getElementById('applyCustomRatioBtn'),
+        applyMasterToAllBtn: document.getElementById('applyMasterToAllBtn'),
+        modeCardRelative: document.getElementById('modeCardRelative'),
+        modeCardMaxCenter: document.getElementById('modeCardMaxCenter'),
+
+        // 출력 옵션
+        outputFormat: document.getElementById('outputFormat'),
+        qualityRow: document.getElementById('qualityRow'),
+        outputQuality: document.getElementById('outputQuality'),
+        qualityValueLabel: document.getElementById('qualityValueLabel'),
+        resizeMode: document.getElementById('resizeMode'),
+        fixedWidthRow: document.getElementById('fixedWidthRow'),
+        fixedWidthInput: document.getElementById('fixedWidthInput'),
+
+        // 갤러리
+        galleryCountPill: document.getElementById('galleryCountPill'),
+        viewCroppedBtn: document.getElementById('viewCroppedBtn'),
+        viewOverlayBtn: document.getElementById('viewOverlayBtn'),
+        addMoreGalleryBtn: document.getElementById('addMoreGalleryBtn'),
+        galleryGrid: document.getElementById('galleryGrid'),
+        toastContainer: document.getElementById('toastContainer')
+      };
+
+      const ctx = els.cropCanvas.getContext('2d');
+
+      // =========================================================================
+      // 3. 유틸리티 함수 (토스트 알림, 비율 계산, 클램핑)
+      // =========================================================================
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const bgClass = type === 'error'
+          ? 'bg-red-600 text-white'
+          : type === 'success'
+            ? 'bg-charcoal text-white border border-gray-700'
+            : 'bg-charcoal text-white border border-gray-700';
+
+        toast.className = `${bgClass} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2.5 transform transition-all duration-200 translate-y-2 opacity-0 pointer-events-auto`;
+        toast.innerHTML = `<span>${message}</span>`;
+        els.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 220);
+        }, 3200);
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function generateId() {
+        return 'img_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
+      }
+
+      /**
+       * 특정 이미지(imgW x imgH)에 대해 지정된 비율(ratio)로 최대 크기의 중앙 크롭 픽셀 좌표를 계산
+       */
+      function computeMaxCenterRectPx(imgW, imgH, ratio) {
+        if (!ratio) {
+          return { x: 0, y: 0, w: imgW, h: imgH };
+        }
+        const imgRatio = imgW / imgH;
+        let w, h;
+        if (imgRatio > ratio) {
+          h = imgH;
+          w = h * ratio;
+        } else {
+          w = imgW;
+          h = w / ratio;
+        }
+        return {
+          x: (imgW - w) / 2,
+          y: (imgH - h) / 2,
+          w,
+          h
+        };
+      }
+
+      /**
+       * 정규화 사각형(normRect)과 목표 종횡비(ratio)를 바탕으로
+       * 대상 이미지(imgW x imgH) 내 유효한 픽셀 크롭 영역 {x, y, w, h}을 산출합니다.
+       */
+      function computeTargetRectPx(item) {
+        const imgW = item.width;
+        const imgH = item.height;
+        const ratio = state.aspectRatio;
+
+        // 1. 개별 오버라이드가 설정된 경우 해당 정규화 좌표를 우선 적용
+        if (item.customRect) {
+          return fitNormRectToImagePx(item.customRect, imgW, imgH, ratio);
+        }
+
+        // 2. '비율 유지 최대 영역 중앙 크롭' 모드인 경우
+        if (state.batchMode === 'maxCenter') {
+          return computeMaxCenterRectPx(imgW, imgH, ratio);
+        }
+
+        // 3. 기본: '비율 유지 + 설정한 상대 위치·여백 기준'
+        return fitNormRectToImagePx(state.masterNormRect, imgW, imgH, ratio);
+      }
+
+      /**
+       * 정규화된 좌표(0~1)를 실제 이미지 픽셀에 매핑하되,
+       * 다른 해상도/비율의 이미지에서도 종횡비(ratio)가 찌그러지지 않고 이미지 경계 안에 머물도록 보정합니다.
+       */
+      function fitNormRectToImagePx(norm, imgW, imgH, ratio) {
+        let w = clamp(norm.w, 0.02, 1) * imgW;
+        let h = clamp(norm.h, 0.02, 1) * imgH;
+        const centerX = (norm.x + norm.w / 2) * imgW;
+        const centerY = (norm.y + norm.h / 2) * imgH;
+
+        if (ratio) {
+          // 기준 면적 또는 너비를 기준으로 목표 종횡비 재계산
+          // 이미지 경계를 넘지 않도록 스케일 축소
+          h = w / ratio;
+          if (h > imgH) {
+            h = imgH;
+            w = h * ratio;
+          }
+          if (w > imgW) {
+            w = imgW;
+            h = w / ratio;
+          }
+        }
+
+        let x = centerX - w / 2;
+        let y = centerY - h / 2;
+
+        // 이미지 경계 클램핑
+        x = clamp(x, 0, Math.max(0, imgW - w));
+        y = clamp(y, 0, Math.max(0, imgH - h));
+
+        return { x, y, w, h };
+      }
+
+      /**
+       * 픽셀 사각형을 정규화 사각형(0~1)으로 변환
+       */
+      function pxToNormRect(rectPx, imgW, imgH) {
+        return {
+          x: clamp(rectPx.x / imgW, 0, 1),
+          y: clamp(rectPx.y / imgH, 0, 1),
+          w: clamp(rectPx.w / imgW, 0.01, 1),
+          h: clamp(rectPx.h / imgH, 0.01, 1)
+        };
+      }
+
+      // =========================================================================
+      // 4. 파일 및 ZIP 업로드 처리
+      // =========================================================================
+      async function handleFiles(fileList) {
+        if (!fileList || fileList.length === 0) return;
+
+        const validImageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'];
+        const addedItems = [];
+
+        showToast('파일을 불러오는 중입니다...', 'info');
+
+        for (const file of Array.from(fileList)) {
+          const lowerName = file.name.toLowerCase();
+
+          // ZIP 파일 처리
+          if (lowerName.endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed') {
+            try {
+              const zip = await JSZip.loadAsync(file);
+              const entries = Object.values(zip.files).filter(entry => {
+                if (entry.dir) return false;
+                if (entry.name.startsWith('__MACOSX') || entry.name.split('/').pop().startsWith('.')) return false;
+                return /\.(jpe?g|png|webp|gif|bmp)$/i.test(entry.name);
+              });
+
+              for (const entry of entries) {
+                const blob = await entry.async('blob');
+                const cleanName = entry.name.split('/').pop();
+                const ext = cleanName.split('.').pop().toLowerCase();
+                const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+                const typedBlob = new Blob([blob], { type: mime });
+                const item = await loadImageFromBlob(typedBlob, cleanName, mime);
+                if (item) addedItems.push(item);
+              }
+            } catch (err) {
+              console.error('ZIP 해제 오류:', err);
+              showToast(`ZIP 파일 해제 중 오류가 발생했습니다: ${file.name}`, 'error');
+            }
+          } else if (validImageTypes.includes(file.type) || /\.(jpe?g|png|webp|gif|bmp)$/i.test(lowerName)) {
+            const item = await loadImageFromBlob(file, file.name, file.type || 'image/jpeg');
+            if (item) addedItems.push(item);
+          }
+        }
+
+        if (addedItems.length === 0) {
+          showToast('지원되는 이미지 파일(JPG, PNG, WEBP)을 찾지 못했습니다.', 'error');
+          return;
+        }
+
+        const wasEmpty = state.images.length === 0;
+        state.images.push(...addedItems);
+
+        if (wasEmpty) {
+          state.masterId = state.images[0].id;
+          state.activeId = state.images[0].id;
+          // 첫 이미지 로드 시 현재 프리셋 비율로 중앙 80% 영역 초기화
+          initMasterCropForFirstImage(state.images[0]);
+        }
+
+        updateWorkspaceVisibility();
+        renderAll();
+        showToast(`${addedItems.length}장의 이미지가 추가되었습니다.`, 'success');
+      }
+
+      function loadImageFromBlob(blob, name, type) {
+        return new Promise((resolve) => {
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            resolve({
+              id: generateId(),
+              name,
+              type,
+              url,
+              img,
+              width: img.naturalWidth,
+              height: img.naturalHeight,
+              customRect: null
+            });
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve(null);
+          };
+          img.src = url;
+        });
+      }
+
+      function initMasterCropForFirstImage(firstItem) {
+        const maxRect = computeMaxCenterRectPx(firstItem.width, firstItem.height, state.aspectRatio);
+        // 여백을 살짝 둔 85% 크기로 초기화하여 사용자가 조작 가능함을 직관적으로 인지하도록 설정
+        const w = maxRect.w * 0.85;
+        const h = maxRect.h * 0.85;
+        const x = (firstItem.width - w) / 2;
+        const y = (firstItem.height - h) / 2;
+        state.masterNormRect = pxToNormRect({ x, y, w, h }, firstItem.width, firstItem.height);
+      }
+
+      /**
+       * 샘플 이미지 4장 생성 (비율이 서로 다른 4장의 감각적인 그래픽 카드 생성)
+       */
+      async function loadSampleImages() {
+        const samples = [
+          { name: '01_product_landscape.jpg', w: 1200, h: 800, bg1: '#1E293B', bg2: '#3B82F6', label: '가로형 상품 사진 (1200×800)' },
+          { name: '02_lookbook_portrait.jpg', w: 800, h: 1200, bg1: '#312E81', bg2: '#EC4899', label: '세로형 룩북 사진 (800×1200)' },
+          { name: '03_banner_wide.png', w: 1600, h: 900, bg1: '#064E3B', bg2: '#10B981', label: '와이드 배너 (1600×900)' },
+          { name: '04_square_social.jpg', w: 1000, h: 1000, bg1: '#7C2D12', bg2: '#F59E0B', label: '정방형 피드 (1000×1000)' }
+        ];
+
+        const added = [];
+        for (const s of samples) {
+          const off = document.createElement('canvas');
+          off.width = s.w;
+          off.height = s.h;
+          const octx = off.getContext('2d');
+
+          // 그라데이션 배경
+          const grad = octx.createLinearGradient(0, 0, s.w, s.h);
+          grad.addColorStop(0, s.bg1);
+          grad.addColorStop(1, s.bg2);
+          octx.fillStyle = grad;
+          octx.fillRect(0, 0, s.w, s.h);
+
+          // 중앙 피사체 가이드 도형
+          octx.strokeStyle = 'rgba(255,255,255,0.25)';
+          octx.lineWidth = 4;
+          octx.strokeRect(s.w * 0.12, s.h * 0.12, s.w * 0.76, s.h * 0.76);
+
+          octx.fillStyle = 'rgba(255,255,255,0.14)';
+          octx.beginPath();
+          octx.arc(s.w / 2, s.h / 2, Math.min(s.w, s.h) * 0.24, 0, Math.PI * 2);
+          octx.fill();
+
+          // 텍스트 라벨
+          octx.fillStyle = '#FFFFFF';
+          octx.font = `bold ${Math.round(Math.min(s.w, s.h) * 0.045)}px "Noto Sans KR", sans-serif`;
+          octx.textAlign = 'center';
+          octx.textBaseline = 'middle';
+          octx.fillText(s.label, s.w / 2, s.h / 2);
+
+          const blob = await new Promise(res => off.toBlob(res, 'image/jpeg', 0.92));
+          const item = await loadImageFromBlob(blob, s.name, 'image/jpeg');
+          if (item) added.push(item);
+        }
+
+        const wasEmpty = state.images.length === 0;
+        state.images.push(...added);
+        if (wasEmpty) {
+          state.masterId = state.images[0].id;
+          state.activeId = state.images[0].id;
+          initMasterCropForFirstImage(state.images[0]);
+        }
+
+        updateWorkspaceVisibility();
+        renderAll();
+        showToast('샘플 이미지 4장을 불러왔습니다. 비율 프리셋이나 드래그를 테스트해보세요!', 'success');
+      }
+
+      // =========================================================================
+      // 5. UI 상태 동기화 및 렌더링
+      // =========================================================================
+      function updateWorkspaceVisibility() {
+        const hasImages = state.images.length > 0;
+        els.emptyDropZone.classList.toggle('hidden', hasImages);
+        els.workspace.classList.toggle('hidden', !hasImages);
+        els.clearAllBtn.classList.toggle('hidden', !hasImages);
+        els.clearAllBtn.classList.toggle('inline-flex', hasImages);
+
+        els.headerDownloadBtn.disabled = !hasImages;
+        els.headerCountBadge.textContent = state.images.length;
+        els.headerCountBadge.classList.toggle('hidden', !hasImages);
+        els.galleryCountPill.textContent = `${state.images.length}장`;
+        els.mainDownloadLabel.textContent = `전체 ${state.images.length}장 일괄 크롭 및 ZIP 다운로드`;
+
+        if (hasImages) {
+          requestAnimationFrame(() => resizeCanvas());
+        }
+      }
+
+      function renderPresets() {
+        els.presetGrid.innerHTML = '';
+        PRESETS.forEach(p => {
+          const isSelected = state.activePresetId === p.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = isSelected
+            ? 'py-2 px-2 rounded-xl bg-charcoal text-white text-xs font-bold shadow-sm border border-charcoal transition'
+            : 'py-2 px-2 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-medium border border-gray-200 transition';
+          btn.textContent = p.label;
+          btn.addEventListener('click', () => applyAspectRatioPreset(p.ratio, p.id));
+          els.presetGrid.appendChild(btn);
+        });
+      }
+
+      function renderBatchModeCards() {
+        const isRel = state.batchMode === 'relative';
+        els.modeCardRelative.className = isRel
+          ? 'relative flex items-start gap-3 p-3 rounded-xl border-2 border-blue-600 bg-blue-50/40 cursor-pointer transition select-none'
+          : 'relative flex items-start gap-3 p-3 rounded-xl border border-gray-200 hover:bg-gray-50 cursor-pointer transition select-none';
+
+        els.modeCardMaxCenter.className = !isRel
+          ? 'relative flex items-start gap-3 p-3 rounded-xl border-2 border-blue-600 bg-blue-50/40 cursor-pointer transition select-none'
+          : 'relative flex items-start gap-3 p-3 rounded-xl border border-gray-200 hover:bg-gray-50 cursor-pointer transition select-none';
+      }
+
+      function applyAspectRatioPreset(newRatio, presetId = 'custom') {
+        state.aspectRatio = newRatio;
+        state.activePresetId = presetId;
+
+        // 비율이 바뀌면 개별 미세 조정 오버라이드는 새 비율에 맞게 리셋하여 일관성 유지
+        state.images.forEach(img => { img.customRect = null; });
+
+        const activeItem = getActiveItem();
+        if (activeItem) {
+          // 현재 기준 크롭 중심점을 유지하면서 새 비율로 크기 재조정
+          const currentPx = computeTargetRectPx(activeItem);
+          const cx = currentPx.x + currentPx.w / 2;
+          const cy = currentPx.y + currentPx.h / 2;
+
+          let w = currentPx.w;
+          let h = currentPx.h;
+
+          if (newRatio) {
+            h = w / newRatio;
+            if (h > activeItem.height) {
+              h = activeItem.height * 0.9;
+              w = h * newRatio;
+            }
+            if (w > activeItem.width) {
+              w = activeItem.width * 0.9;
+              h = w / newRatio;
+            }
+          }
+
+          const x = clamp(cx - w / 2, 0, Math.max(0, activeItem.width - w));
+          const y = clamp(cy - h / 2, 0, Math.max(0, activeItem.height - h));
+          state.masterNormRect = pxToNormRect({ x, y, w, h }, activeItem.width, activeItem.height);
+        }
+
+        renderPresets();
+        renderEditorHeader();
+        drawMasterCanvas();
+        renderGallery();
+      }
+
+      function getActiveItem() {
+        return state.images.find(i => i.id === state.activeId) || state.images[0] || null;
+      }
+
+      function renderEditorHeader() {
+        const item = getActiveItem();
+        if (!item) return;
+
+        const isMaster = item.id === state.masterId;
+        els.activeFileName.textContent = item.name;
+        els.activeFileDimensions.textContent = `${item.width} × ${item.height}`;
+
+        if (isMaster) {
+          els.editorModeBadge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-charcoal text-white text-xs font-semibold shrink-0';
+          els.editorModeBadge.innerHTML = `<i data-lucide="star" class="w-3.5 h-3.5 text-amber-400"></i><span>기준 이미지 편집 중</span>`;
+        } else {
+          els.editorModeBadge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold shrink-0';
+          els.editorModeBadge.innerHTML = `<i data-lucide="sliders" class="w-3.5 h-3.5"></i><span>개별 이미지 미리보기</span>`;
+        }
+
+        const hasOverride = !isMaster && item.customRect !== null;
+        els.overrideNoticeBanner.classList.toggle('hidden', !hasOverride);
+        lucide.createIcons();
+      }
+
+      // =========================================================================
+      // 6. 마스터 크롭 캔버스 렌더링 및 마우스/터치 핸들 조작
+      // =========================================================================
+      function resizeCanvas() {
+        const rect = els.canvasWrapper.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        els.cropCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        els.cropCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawMasterCanvas();
+      }
+
+      function drawMasterCanvas() {
+        const item = getActiveItem();
+        const canvasW = els.canvasWrapper.clientWidth;
+        const canvasH = els.canvasWrapper.clientHeight;
+        ctx.clearRect(0, 0, canvasW, canvasH);
+
+        if (!item) return;
+
+        // 1. 캔버스 내 이미지 맞춤 영역 계산 (여백 32px 확보)
+        const padding = 32;
+        const availW = Math.max(50, canvasW - padding * 2);
+        const availH = Math.max(50, canvasH - padding * 2);
+        const scale = Math.min(availW / item.width, availH / item.height);
+
+        const drawW = item.width * scale;
+        const drawH = item.height * scale;
+        const drawX = (canvasW - drawW) / 2;
+        const drawY = (canvasH - drawH) / 2;
+
+        dragState.imgDisplayBox = { x: drawX, y: drawY, w: drawW, h: drawH, scale };
+
+        // 2. 원본 이미지 그리기
+        ctx.drawImage(item.img, drawX, drawY, drawW, drawH);
+
+        // 3. 현재 이미지의 크롭 영역(이미지 픽셀 기준 -> 캔버스 좌표 기준) 계산
+        const cropPx = computeTargetRectPx(item);
+        const cx = drawX + cropPx.x * scale;
+        const cy = drawY + cropPx.y * scale;
+        const cw = cropPx.w * scale;
+        const ch = cropPx.h * scale;
+
+        // 4. 크롭 외부 어두운 딤(Dim) 처리
+        ctx.fillStyle = 'rgba(15, 17, 21, 0.62)';
+        // 상단
+        ctx.fillRect(drawX, drawY, drawW, Math.max(0, cy - drawY));
+        // 하단
+        ctx.fillRect(drawX, cy + ch, drawW, Math.max(0, (drawY + drawH) - (cy + ch)));
+        // 좌측
+        ctx.fillRect(drawX, cy, Math.max(0, cx - drawX), ch);
+        // 우측
+        ctx.fillRect(cx + cw, cy, Math.max(0, (drawX + drawW) - (cx + cw)), ch);
+
+        // 5. 크롭 테두리
+        const isOverride = item.id !== state.masterId && item.customRect !== null;
+        ctx.strokeStyle = isOverride ? '#F59E0B' : '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx, cy, cw, ch);
+
+        // 6. 3분할 가이드라인
+        if (state.showGrid && cw > 36 && ch > 36) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          // 세로 2선
+          ctx.moveTo(cx + cw / 3, cy);
+          ctx.lineTo(cx + cw / 3, cy + ch);
+          ctx.moveTo(cx + (cw * 2) / 3, cy);
+          ctx.lineTo(cx + (cw * 2) / 3, cy + ch);
+          // 가로 2선
+          ctx.moveTo(cx, cy + ch / 3);
+          ctx.lineTo(cx + cw, cy + ch / 3);
+          ctx.moveTo(cx, cy + (ch * 2) / 3);
+          ctx.lineTo(cx + cw, cy + (ch * 2) / 3);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 7. 8방향 조절 핸들 그리기
+        const handles = getHandlePositions(cx, cy, cw, ch);
+        handles.forEach(h => {
+          ctx.fillStyle = isOverride ? '#F59E0B' : '#2563EB';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        // 8. HUD 수치 업데이트
+        const outW = Math.round(cropPx.w);
+        const outH = Math.round(cropPx.h);
+        const pctX = Math.round((cropPx.x / item.width) * 100);
+        const pctY = Math.round((cropPx.y / item.height) * 100);
+        const pctW = Math.round((cropPx.w / item.width) * 100);
+        const pctH = Math.round((cropPx.h / item.height) * 100);
+
+        els.hudCropPx.textContent = `크롭 영역: ${outW} × ${outH} px`;
+        els.hudCropPct.textContent = `상대 위치: X ${pctX}%, Y ${pctY}% (W ${pctW}%, H ${pctH}%)`;
+      }
+
+      function getHandlePositions(x, y, w, h) {
+        return [
+          { id: 'nw', x: x, y: y, cursor: 'nwse-resize' },
+          { id: 'n', x: x + w / 2, y: y, cursor: 'ns-resize' },
+          { id: 'ne', x: x + w, y: y, cursor: 'nesw-resize' },
+          { id: 'e', x: x + w, y: y + h / 2, cursor: 'ew-resize' },
+          { id: 'se', x: x + w, y: y + h, cursor: 'nwse-resize' },
+          { id: 's', x: x + w / 2, y: y + h, cursor: 'ns-resize' },
+          { id: 'sw', x: x, y: y + h, cursor: 'nesw-resize' },
+          { id: 'w', x: x, y: y + h / 2, cursor: 'ew-resize' }
+        ];
+      }
+
+      function getPointerPos(e) {
+        const rect = els.cropCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top
+        };
+      }
+
+      function hitTestCanvas(px, py) {
+        const item = getActiveItem();
+        if (!item) return { mode: null, cursor: 'default' };
+
+        const { x: drawX, y: drawY, scale } = dragState.imgDisplayBox;
+        const cropPx = computeTargetRectPx(item);
+        const cx = drawX + cropPx.x * scale;
+        const cy = drawY + cropPx.y * scale;
+        const cw = cropPx.w * scale;
+        const ch = cropPx.h * scale;
+
+        // 핸들 히트 테스트 (터치 편의를 위해 반경 14px 허용)
+        const handles = getHandlePositions(cx, cy, cw, ch);
+        for (const h of handles) {
+          const dist = Math.hypot(px - h.x, py - h.y);
+          if (dist <= 14) {
+            return { mode: h.id, cursor: h.cursor };
+          }
+        }
+
+        // 크롭 내부 이동 히트 테스트
+        if (px >= cx && px <= cx + cw && py >= cy && py <= cy + ch) {
+          return { mode: 'move', cursor: 'move' };
+        }
+
+        return { mode: null, cursor: 'default' };
+      }
+
+      function onCanvasPointerDown(e) {
+        const item = getActiveItem();
+        if (!item) return;
+        const pos = getPointerPos(e);
+        const hit = hitTestCanvas(pos.x, pos.y);
+        if (!hit.mode) return;
+
+        e.preventDefault();
+        dragState.active = true;
+        dragState.mode = hit.mode;
+        dragState.startX = pos.x;
+        dragState.startY = pos.y;
+        dragState.startRectPx = { ...computeTargetRectPx(item) };
+      }
+
+      function onCanvasPointerMove(e) {
+        const item = getActiveItem();
+        if (!item) return;
+        const pos = getPointerPos(e);
+
+        if (!dragState.active) {
+          const hit = hitTestCanvas(pos.x, pos.y);
+          els.cropCanvas.style.cursor = hit.cursor;
+          return;
+        }
+
+        e.preventDefault();
+        const { scale } = dragState.imgDisplayBox;
+        const dxImg = (pos.x - dragState.startX) / scale;
+        const dyImg = (pos.y - dragState.startY) / scale;
+        const s = dragState.startRectPx;
+        const imgW = item.width;
+        const imgH = item.height;
+        const minSize = Math.max(24, Math.min(imgW, imgH) * 0.05);
+        const ratio = state.aspectRatio;
+
+        let newRect = { ...s };
+
+        if (dragState.mode === 'move') {
+          newRect.x = clamp(s.x + dxImg, 0, Math.max(0, imgW - s.w));
+          newRect.y = clamp(s.y + dyImg, 0, Math.max(0, imgH - s.h));
+        } else {
+          newRect = resizeRectWithConstraints(s, dxImg, dyImg, dragState.mode, ratio, imgW, imgH, minSize);
+        }
+
+        const norm = pxToNormRect(newRect, imgW, imgH);
+
+        if (item.id === state.masterId) {
+          state.masterNormRect = norm;
+          // 기준 이미지에서 위치/크기를 직접 조절하면 자동으로 '상대 위치/크기 기준' 모드로 활성화하여 즉각 반영
+          if (state.batchMode === 'maxCenter' && dragState.mode !== 'move') {
+            state.batchMode = 'relative';
+            document.querySelector('input[name="batchMode"][value="relative"]').checked = true;
+            renderBatchModeCards();
+          }
+        } else {
+          // 개별 이미지에서 드래그한 경우 해당 이미지의 개별 오버라이드 좌표로 저장
+          item.customRect = norm;
+          renderEditorHeader();
+        }
+
+        drawMasterCanvas();
+        renderGallery();
+      }
+
+      function onCanvasPointerUp() {
+        if (!dragState.active) return;
+        dragState.active = false;
+        dragState.mode = null;
+      }
+
+      /**
+       * 8방향 핸들 드래그 시 종횡비(ratio) 및 이미지 경계를 엄격하게 지키는 리사이즈 계산
+       */
+      function resizeRectWithConstraints(s, dx, dy, mode, ratio, imgW, imgH, minSize) {
+        let left = s.x;
+        let top = s.y;
+        let right = s.x + s.w;
+        let bottom = s.y + s.h;
+
+        if (!ratio) {
+          // 자유 비율
+          if (mode.includes('w')) left = clamp(s.x + dx, 0, right - minSize);
+          if (mode.includes('e')) right = clamp(s.x + s.w + dx, left + minSize, imgW);
+          if (mode.includes('n')) top = clamp(s.y + dy, 0, bottom - minSize);
+          if (mode.includes('s')) bottom = clamp(s.y + s.h + dy, top + minSize, imgH);
+          return { x: left, y: top, w: right - left, h: bottom - top };
+        }
+
+        // 고정 비율 리사이즈: 앵커 포인트(반대쪽 모서리/변)를 고정한 채 비율 유지
+        let anchorX, anchorY, maxW, maxH, targetW;
+
+        if (mode === 'se') {
+          anchorX = left; anchorY = top;
+          maxW = imgW - anchorX; maxH = imgH - anchorY;
+          targetW = Math.max(s.w + dx, (s.h + dy) * ratio);
+        } else if (mode === 'nw') {
+          anchorX = right; anchorY = bottom;
+          maxW = anchorX; maxH = anchorY;
+          targetW = Math.max(s.w - dx, (s.h - dy) * ratio);
+        } else if (mode === 'ne') {
+          anchorX = left; anchorY = bottom;
+          maxW = imgW - anchorX; maxH = anchorY;
+          targetW = Math.max(s.w + dx, (s.h - dy) * ratio);
+        } else if (mode === 'sw') {
+          anchorX = right; anchorY = top;
+          maxW = anchorX; maxH = imgH - anchorY;
+          targetW = Math.max(s.w - dx, (s.h + dy) * ratio);
+        } else if (mode === 'e') {
+          anchorX = left; anchorY = top + s.h / 2;
+          maxW = imgW - anchorX;
+          maxH = Math.min(anchorY, imgH - anchorY) * 2;
+          targetW = s.w + dx;
+        } else if (mode === 'w') {
+          anchorX = right; anchorY = top + s.h / 2;
+          maxW = anchorX;
+          maxH = Math.min(anchorY, imgH - anchorY) * 2;
+          targetW = s.w - dx;
+        } else if (mode === 's') {
+          anchorX = left + s.w / 2; anchorY = top;
+          maxW = Math.min(anchorX, imgW - anchorX) * 2;
+          maxH = imgH - anchorY;
+          targetW = (s.h + dy) * ratio;
+        } else if (mode === 'n') {
+          anchorX = left + s.w / 2; anchorY = bottom;
+          maxW = Math.min(anchorX, imgW - anchorX) * 2;
+          maxH = anchorY;
+          targetW = (s.h - dy) * ratio;
+        }
+
+        // 최대 허용 크기 제한
+        const absMaxW = Math.min(maxW, maxH * ratio);
+        const absMinW = Math.max(minSize, minSize * ratio);
+        const finalW = clamp(targetW, Math.min(absMinW, absMaxW), absMaxW);
+        const finalH = finalW / ratio;
+
+        let x, y;
+        if (mode === 'se') { x = anchorX; y = anchorY; }
+        else if (mode === 'nw') { x = anchorX - finalW; y = anchorY - finalH; }
+        else if (mode === 'ne') { x = anchorX; y = anchorY - finalH; }
+        else if (mode === 'sw') { x = anchorX - finalW; y = anchorY; }
+        else if (mode === 'e') { x = anchorX; y = anchorY - finalH / 2; }
+        else if (mode === 'w') { x = anchorX - finalW; y = anchorY - finalH / 2; }
+        else if (mode === 's') { x = anchorX - finalW / 2; y = anchorY; }
+        else if (mode === 'n') { x = anchorX - finalW / 2; y = anchorY - finalH; }
+
+        return { x, y, w: finalW, h: finalH };
+      }
+
+      // =========================================================================
+      // 7. 실시간 일괄 미리보기 갤러리 렌더링
+      // =========================================================================
+      function renderGallery() {
+        els.galleryGrid.innerHTML = '';
+
+        state.images.forEach((item, index) => {
+          const isMaster = item.id === state.masterId;
+          const isActive = item.id === state.activeId;
+          const hasOverride = !isMaster && item.customRect !== null;
+          const cropPx = computeTargetRectPx(item);
+
+          const card = document.createElement('div');
+          card.className = `group relative bg-white rounded-xl border transition-all overflow-hidden flex flex-col cursor-pointer ${
+            isActive
+              ? 'border-blue-600 ring-2 ring-blue-600/20 shadow-md'
+              : 'border-gray-200 hover:border-gray-300 hover:shadow-sm'
+          }`;
+
+          // 썸네일 캔버스 영역
+          const thumbBox = document.createElement('div');
+          thumbBox.className = 'relative w-full aspect-square preview-checkerboard flex items-center justify-center overflow-hidden p-2';
+
+          const thumbCanvas = document.createElement('canvas');
+          thumbCanvas.width = 280;
+          thumbCanvas.height = 280;
+          thumbCanvas.className = 'max-w-full max-h-full object-contain rounded-md shadow-xs';
+          renderThumbnailCanvas(thumbCanvas, item, cropPx);
+          thumbBox.appendChild(thumbCanvas);
+
+          // 좌상단 상태 배지
+          const badgeGroup = document.createElement('div');
+          badgeGroup.className = 'absolute top-2 left-2 flex flex-wrap gap-1';
+
+          if (isMaster) {
+            badgeGroup.innerHTML += `<span class="px-2 py-0.5 rounded-md bg-charcoal/90 text-white text-[10px] font-bold shadow-sm flex items-center gap-1"><i data-lucide="star" class="w-2.5 h-2.5 text-amber-400"></i>기준</span>`;
+          } else if (hasOverride) {
+            badgeGroup.innerHTML += `<span class="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shadow-sm">개별 조정됨</span>`;
+          } else {
+            badgeGroup.innerHTML += `<span class="px-1.5 py-0.5 rounded-md bg-black/55 text-white text-[10px] font-mono">#${index + 1}</span>`;
+          }
+          thumbBox.appendChild(badgeGroup);
+
+          // 우상단 호버 액션 버튼 (기준 지정 / 개별 다운로드 / 삭제)
+          const hoverActions = document.createElement('div');
+          hoverActions.className = 'absolute top-2 right-2 flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity';
+
+          if (!isMaster) {
+            const setMasterBtn = document.createElement('button');
+            setMasterBtn.type = 'button';
+            setMasterBtn.className = 'w-7 h-7 rounded-lg bg-white/95 hover:bg-charcoal text-gray-700 hover:text-white shadow-sm flex items-center justify-center transition';
+            setMasterBtn.title = '이 이미지를 기준 이미지로 설정';
+            setMasterBtn.innerHTML = `<i data-lucide="star" class="w-3.5 h-3.5"></i>`;
+            setMasterBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              setAsMasterImage(item.id);
+            });
+            hoverActions.appendChild(setMasterBtn);
+          }
+
+          const singleDlBtn = document.createElement('button');
+          singleDlBtn.type = 'button';
+          singleDlBtn.className = 'w-7 h-7 rounded-lg bg-white/95 hover:bg-blue-600 text-gray-700 hover:text-white shadow-sm flex items-center justify-center transition';
+          singleDlBtn.title = '이 이미지만 크롭 다운로드';
+          singleDlBtn.innerHTML = `<i data-lucide="download" class="w-3.5 h-3.5"></i>`;
+          singleDlBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            downloadSingleCropped(item);
+          });
+          hoverActions.appendChild(singleDlBtn);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'w-7 h-7 rounded-lg bg-white/95 hover:bg-red-600 text-gray-700 hover:text-white shadow-sm flex items-center justify-center transition';
+          delBtn.title = '목록에서 제거';
+          delBtn.innerHTML = `<i data-lucide="x" class="w-3.5 h-3.5"></i>`;
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            removeImage(item.id);
+          });
+          hoverActions.appendChild(delBtn);
+
+          thumbBox.appendChild(hoverActions);
+
+          // 하단 메타 정보
+          const meta = document.createElement('div');
+          meta.className = 'p-2.5 border-t border-gray-100 bg-white';
+          const outRes = getOutputDimensions(cropPx);
+          meta.innerHTML = `
+            <div class="text-xs font-semibold text-charcoal truncate" title="${item.name}">${item.name}</div>
+            <div class="flex items-center justify-between text-[11px] text-gray-400 font-mono mt-0.5">
+              <span>${item.width}×${item.height}</span>
+              <span class="text-blue-600 font-semibold">→ ${outRes.w}×${outRes.h}</span>
+            </div>
+          `;
+
+          card.appendChild(thumbBox);
+          card.appendChild(meta);
+
+          card.addEventListener('click', () => {
+            state.activeId = item.id;
+            renderEditorHeader();
+            drawMasterCanvas();
+            renderGallery();
+          });
+
+          els.galleryGrid.appendChild(card);
+        });
+
+        lucide.createIcons();
+      }
+
+      /**
+       * 갤러리 카드용 실시간 미리보기 캔버스 드로잉
+       */
+      function renderThumbnailCanvas(tCanvas, item, cropPx) {
+        const tctx = tCanvas.getContext('2d');
+        const boxSize = tCanvas.width;
+        tctx.clearRect(0, 0, boxSize, boxSize);
+
+        if (state.galleryViewMode === 'cropped') {
+          // 크롭된 결과물만 꽉 차게 렌더링
+          const scale = Math.min(boxSize / cropPx.w, boxSize / cropPx.h);
+          const dw = cropPx.w * scale;
+          const dh = cropPx.h * scale;
+          const dx = (boxSize - dw) / 2;
+          const dy = (boxSize - dh) / 2;
+
+          tctx.drawImage(
+            item.img,
+            cropPx.x, cropPx.y, cropPx.w, cropPx.h,
+            dx, dy, dw, dh
+          );
+        } else {
+          // 원본 이미지 전체 + 크롭될 영역 하이라이트 오버레이
+          const scale = Math.min(boxSize / item.width, boxSize / item.height);
+          const dw = item.width * scale;
+          const dh = item.height * scale;
+          const dx = (boxSize - dw) / 2;
+          const dy = (boxSize - dh) / 2;
+
+          tctx.drawImage(item.img, dx, dy, dw, dh);
+
+          const cx = dx + cropPx.x * scale;
+          const cy = dy + cropPx.y * scale;
+          const cw = cropPx.w * scale;
+          const ch = cropPx.h * scale;
+
+          tctx.fillStyle = 'rgba(15, 17, 21, 0.58)';
+          tctx.fillRect(dx, dy, dw, Math.max(0, cy - dy));
+          tctx.fillRect(dx, cy + ch, dw, Math.max(0, (dy + dh) - (cy + ch)));
+          tctx.fillRect(dx, cy, Math.max(0, cx - dx), ch);
+          tctx.fillRect(cx + cw, cy, Math.max(0, (dx + dw) - (cx + cw)), ch);
+
+          tctx.strokeStyle = '#3B82F6';
+          tctx.lineWidth = 3;
+          tctx.strokeRect(cx, cy, cw, ch);
+        }
+      }
+
+      function setAsMasterImage(id) {
+        const target = state.images.find(i => i.id === id);
+        if (!target) return;
+
+        // 기존에 개별 오버라이드가 있었다면 그 좌표를 새로운 기준 좌표로 승격
+        if (target.customRect) {
+          state.masterNormRect = { ...target.customRect };
+          target.customRect = null;
+        }
+        state.masterId = id;
+        state.activeId = id;
+        renderEditorHeader();
+        drawMasterCanvas();
+        renderGallery();
+        showToast(`'${target.name}' 이미지가 새 기준 이미지로 설정되었습니다.`, 'success');
+      }
+
+      function removeImage(id) {
+        const idx = state.images.findIndex(i => i.id === id);
+        if (idx === -1) return;
+
+        const removed = state.images[idx];
+        URL.revokeObjectURL(removed.url);
+        state.images.splice(idx, 1);
+
+        if (state.images.length === 0) {
+          state.masterId = null;
+          state.activeId = null;
+        } else {
+          if (state.masterId === id) {
+            state.masterId = state.images[0].id;
+          }
+          if (state.activeId === id) {
+            state.activeId = state.masterId;
+          }
+        }
+
+        updateWorkspaceVisibility();
+        if (state.images.length > 0) {
+          renderAll();
+        }
+      }
+
+      function renderAll() {
+        renderPresets();
+        renderBatchModeCards();
+        renderEditorHeader();
+        drawMasterCanvas();
+        renderGallery();
+      }
+
+      // =========================================================================
+      // 8. 고해상도 일괄 크롭 실행 및 ZIP / 개별 다운로드
+      // =========================================================================
+      function getOutputDimensions(cropPx) {
+        let outW = Math.max(1, Math.round(cropPx.w));
+        let outH = Math.max(1, Math.round(cropPx.h));
+
+        if (state.resizeMode === 'fixedWidth' && state.fixedWidth > 0) {
+          const ratio = cropPx.w / cropPx.h;
+          outW = Math.round(state.fixedWidth);
+          outH = Math.max(1, Math.round(outW / ratio));
+        }
+        return { w: outW, h: outH };
+      }
+
+      function getTargetMimeAndExt(originalItem) {
+        let mime = state.outputFormat === 'original' ? originalItem.type : state.outputFormat;
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+          mime = 'image/jpeg';
+        }
+        const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+        return { mime, ext };
+      }
+
+      function renderCroppedBlob(item) {
+        return new Promise((resolve) => {
+          const cropPx = computeTargetRectPx(item);
+          const { w: outW, h: outH } = getOutputDimensions(cropPx);
+          const { mime, ext } = getTargetMimeAndExt(item);
+
+          const offCanvas = document.createElement('canvas');
+          offCanvas.width = outW;
+          offCanvas.height = outH;
+          const octx = offCanvas.getContext('2d');
+
+          // JPG 변환 시 투명 배경을 흰색으로 채움
+          if (mime === 'image/jpeg') {
+            octx.fillStyle = '#FFFFFF';
+            octx.fillRect(0, 0, outW, outH);
+          }
+
+          octx.imageSmoothingEnabled = true;
+          octx.imageSmoothingQuality = 'high';
+
+          octx.drawImage(
+            item.img,
+            cropPx.x, cropPx.y, cropPx.w, cropPx.h,
+            0, 0, outW, outH
+          );
+
+          const baseName = item.name.replace(/\.[^/.]+$/, '');
+          const fileName = `${baseName}_cropped.${ext}`;
+
+          offCanvas.toBlob(
+            (blob) => resolve({ blob, fileName }),
+            mime,
+            state.outputQuality
+          );
+        });
+      }
+
+      async function downloadSingleCropped(item) {
+        try {
+          const { blob, fileName } = await renderCroppedBlob(item);
+          triggerBlobDownload(blob, fileName);
+          showToast(`'${fileName}' 다운로드 완료`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('개별 이미지 크롭 중 오류가 발생했습니다.', 'error');
+        }
+      }
+
+      async function executeBatchCropAndZip() {
+        if (state.images.length === 0 || state.isProcessing) return;
+
+        state.isProcessing = true;
+        els.mainBatchDownloadBtn.disabled = true;
+        els.headerDownloadBtn.disabled = true;
+        els.progressContainer.classList.remove('hidden');
+
+        try {
+          const zip = new JSZip();
+          const usedNames = new Map();
+          const total = state.images.length;
+
+          for (let i = 0; i < total; i++) {
+            const item = state.images[i];
+            const pct = Math.round(((i) / total) * 100);
+            els.progressText.textContent = `크롭 처리 중 (${i + 1}/${total}): ${item.name}`;
+            els.progressPercent.textContent = `${pct}%`;
+            els.progressBar.style.width = `${pct}%`;
+
+            // UI 스레드 양보
+            await new Promise(r => setTimeout(r, 10));
+
+            const { blob, fileName } = await renderCroppedBlob(item);
+
+            // 중복 파일명 방지 처리
+            let uniqueName = fileName;
+            if (usedNames.has(fileName)) {
+              const count = usedNames.get(fileName) + 1;
+              usedNames.set(fileName, count);
+              const dotIdx = fileName.lastIndexOf('.');
+              uniqueName = `${fileName.slice(0, dotIdx)}_${count}${fileName.slice(dotIdx)}`;
+            } else {
+              usedNames.set(fileName, 1);
+            }
+
+            zip.file(uniqueName, blob);
+          }
+
+          els.progressText.textContent = 'ZIP 압축 파일 생성 중...';
+          els.progressPercent.textContent = '95%';
+          els.progressBar.style.width = '95%';
+
+          const zipBlob = await zip.generateAsync({ type: 'blob' });
+          const ratioTag = state.activePresetId.replace(':', 'x');
+          const timestamp = new Date().toISOString().slice(0, 10);
+          triggerBlobDownload(zipBlob, `cropped_images_${ratioTag}_${timestamp}.zip`);
+
+          els.progressPercent.textContent = '100%';
+          els.progressBar.style.width = '100%';
+          showToast(`총 ${total}장의 이미지가 일괄 크롭되어 ZIP으로 다운로드되었습니다!`, 'success');
+        } catch (err) {
+          console.error('일괄 크롭 오류:', err);
+          showToast('일괄 처리 중 오류가 발생했습니다.', 'error');
+        } finally {
+          setTimeout(() => {
+            state.isProcessing = false;
+            els.mainBatchDownloadBtn.disabled = false;
+            els.headerDownloadBtn.disabled = false;
+            els.progressContainer.classList.add('hidden');
+          }, 600);
+        }
+      }
+
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // =========================================================================
+      // 9. 이벤트 리스너 바인딩
+      // =========================================================================
+      function bindEvents() {
+        // 파일 선택 및 드롭존
+        els.fileInput.addEventListener('change', (e) => {
+          handleFiles(e.target.files);
+          e.target.value = '';
+        });
+
+        els.emptySelectBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          els.fileInput.click();
+        });
+
+        els.emptyDropZone.addEventListener('click', () => els.fileInput.click());
+        els.addMoreGalleryBtn.addEventListener('click', () => els.fileInput.click());
+        els.loadSampleBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          loadSampleImages();
+        });
+
+        // 전역 드래그 앤 드롭 지원
+        ['dragenter', 'dragover'].forEach(evtName => {
+          window.addEventListener(evtName, (e) => {
+            e.preventDefault();
+            els.emptyDropZone.classList.add('drop-active');
+          });
+        });
+
+        ['dragleave', 'drop'].forEach(evtName => {
+          window.addEventListener(evtName, (e) => {
+            e.preventDefault();
+            els.emptyDropZone.classList.remove('drop-active');
+          });
+        });
+
+        window.addEventListener('drop', (e) => {
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            handleFiles(e.dataTransfer.files);
+          }
+        });
+
+        // 전체 삭제
+        els.clearAllBtn.addEventListener('click', () => {
+          state.images.forEach(i => URL.revokeObjectURL(i.url));
+          state.images = [];
+          state.masterId = null;
+          state.activeId = null;
+          updateWorkspaceVisibility();
+          showToast('모든 이미지가 목록에서 제거되었습니다.', 'info');
+        });
+
+        // 캔버스 마우스 & 터치 이벤트
+        els.cropCanvas.addEventListener('mousedown', onCanvasPointerDown);
+        window.addEventListener('mousemove', onCanvasPointerMove);
+        window.addEventListener('mouseup', onCanvasPointerUp);
+
+        els.cropCanvas.addEventListener('touchstart', onCanvasPointerDown, { passive: false });
+        window.addEventListener('touchmove', onCanvasPointerMove, { passive: false });
+        window.addEventListener('touchend', onCanvasPointerUp);
+
+        window.addEventListener('resize', () => {
+          if (state.images.length > 0) resizeCanvas();
+        });
+
+        // 캔버스 상단 보조 도구 버튼
+        els.toggleGridBtn.addEventListener('click', () => {
+          state.showGrid = !state.showGrid;
+          els.toggleGridBtn.className = state.showGrid
+            ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium border border-blue-200 transition'
+            : 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-600 text-xs font-medium border border-transparent transition';
+          drawMasterCanvas();
+        });
+
+        els.centerCropBtn.addEventListener('click', () => {
+          const item = getActiveItem();
+          if (!item) return;
+          const cropPx = computeTargetRectPx(item);
+          const centered = {
+            x: (item.width - cropPx.w) / 2,
+            y: (item.height - cropPx.h) / 2,
+            w: cropPx.w,
+            h: cropPx.h
+          };
+          const norm = pxToNormRect(centered, item.width, item.height);
+          if (item.id === state.masterId) {
+            state.masterNormRect = norm;
+          } else {
+            item.customRect = norm;
+          }
+          drawMasterCanvas();
+          renderGallery();
+        });
+
+        els.maxFitCropBtn.addEventListener('click', () => {
+          const item = getActiveItem();
+          if (!item) return;
+          const maxRect = computeMaxCenterRectPx(item.width, item.height, state.aspectRatio);
+          const norm = pxToNormRect(maxRect, item.width, item.height);
+          if (item.id === state.masterId) {
+            state.masterNormRect = norm;
+          } else {
+            item.customRect = norm;
+          }
+          drawMasterCanvas();
+          renderGallery();
+        });
+
+        els.resetSingleOverrideBtn.addEventListener('click', () => {
+          const item = getActiveItem();
+          if (!item) return;
+          item.customRect = null;
+          renderEditorHeader();
+          drawMasterCanvas();
+          renderGallery();
+          showToast('기준 이미지 설정으로 복원되었습니다.', 'info');
+        });
+
+        // 가로/세로 비율 반전
+        els.swapRatioBtn.addEventListener('click', () => {
+          if (!state.aspectRatio) {
+            showToast('자유 비율 모드에서는 반전할 고정 비율이 없습니다.', 'info');
+            return;
+          }
+          const swapped = 1 / state.aspectRatio;
+          const matchedPreset = PRESETS.find(p => p.ratio && Math.abs(p.ratio - swapped) < 0.001);
+          applyAspectRatioPreset(swapped, matchedPreset ? matchedPreset.id : 'custom');
+        });
+
+        // 직접 비율 입력 적용
+        els.applyCustomRatioBtn.addEventListener('click', () => {
+          const w = parseFloat(els.customRatioW.value);
+          const h = parseFloat(els.customRatioH.value);
+          if (!w || !h || w <= 0 || h <= 0) {
+            showToast('올바른 가로 및 세로 비율 숫자를 입력해주세요.', 'error');
+            return;
+          }
+          applyAspectRatioPreset(w / h, 'custom');
+          showToast(`사용자 지정 비율 (${w} : ${h})이 적용되었습니다.`, 'success');
+        });
+
+        // 일괄 적용 방식 라디오 변경
+        document.querySelectorAll('input[name="batchMode"]').forEach(radio => {
+          radio.addEventListener('change', (e) => {
+            state.batchMode = e.target.value;
+            renderBatchModeCards();
+            drawMasterCanvas();
+            renderGallery();
+          });
+        });
+
+        // 전체에 현재 기준 통일 버튼
+        els.applyMasterToAllBtn.addEventListener('click', () => {
+          state.images.forEach(img => { img.customRect = null; });
+          renderEditorHeader();
+          drawMasterCanvas();
+          renderGallery();
+          showToast('개별 미세 조정을 초기화하고 모든 이미지에 기준 설정을 통일했습니다.', 'success');
+        });
+
+        // 출력 옵션 컨트롤
+        els.outputFormat.addEventListener('change', (e) => {
+          state.outputFormat = e.target.value;
+          const isPng = state.outputFormat === 'image/png';
+          els.qualityRow.classList.toggle('opacity-40', isPng);
+          els.outputQuality.disabled = isPng;
+        });
+
+        els.outputQuality.addEventListener('input', (e) => {
+          const val = parseInt(e.target.value, 10);
+          state.outputQuality = val / 100;
+          els.qualityValueLabel.textContent = `${val}%`;
+        });
+
+        els.resizeMode.addEventListener('change', (e) => {
+          state.resizeMode = e.target.value;
+          els.fixedWidthRow.classList.toggle('hidden', state.resizeMode !== 'fixedWidth');
+          renderGallery();
+        });
+
+        els.fixedWidthInput.addEventListener('input', (e) => {
+          const val = parseInt(e.target.value, 10);
+          if (val >= 32) {
+            state.fixedWidth = val;
+            renderGallery();
+          }
+        });
+
+        // 갤러리 미리보기 모드 전환
+        els.viewCroppedBtn.addEventListener('click', () => {
+          state.galleryViewMode = 'cropped';
+          els.viewCroppedBtn.className = 'px-3 py-1 rounded-lg bg-white text-charcoal shadow-sm transition';
+          els.viewOverlayBtn.className = 'px-3 py-1 rounded-lg text-gray-600 hover:text-charcoal transition';
+          renderGallery();
+        });
+
+        els.viewOverlayBtn.addEventListener('click', () => {
+          state.galleryViewMode = 'overlay';
+          els.viewOverlayBtn.className = 'px-3 py-1 rounded-lg bg-white text-charcoal shadow-sm transition';
+          els.viewCroppedBtn.className = 'px-3 py-1 rounded-lg text-gray-600 hover:text-charcoal transition';
+          renderGallery();
+        });
+
+        // 일괄 다운로드 버튼 (상단 헤더 & 우측 패널)
+        els.headerDownloadBtn.addEventListener('click', executeBatchCropAndZip);
+        els.mainBatchDownloadBtn.addEventListener('click', executeBatchCropAndZip);
+      }
+
+      // 초기화 실행
+      renderPresets();
+      renderBatchModeCards();
+      bindEvents();
+      lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>

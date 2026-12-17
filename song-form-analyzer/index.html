@@ -536,7 +536,7 @@
 
     function getOcrWorker() {
       if (ocrWorker) return ocrWorker;
-      ocrWorker = new Worker('ocr-worker.js', { type: 'module' });
+      ocrWorker = new Worker('ocr-worker.js?v=3', { type: 'module' });
       ocrWorker.onmessage = ({ data }) => {
         if (data.type === 'load') {
           if (data.pct < 100) showProgress(data.cached ? '저장된 인식 모델 불러오는 중' : '인식 모델 내려받는 중 (처음 한 번)', data.pct);
@@ -646,7 +646,7 @@
         const partsMap = parsed.parts;
         const reviewMap = {};
         Object.entries(parsed.review).forEach(([key, lines]) => {
-          reviewMap[key] = lines.map(l => ({ conf: l.conf, img: lineImageUrl(l.img) }));
+          reviewMap[key] = lines.map(l => ({ conf: l.conf, imgs: l.imgs.map(lineImageUrl) }));
         });
 
         if (Object.keys(partsMap).length === 0) {
@@ -978,7 +978,7 @@
                 </div>
                 ${(song.review?.[key] || []).map(line => `
                   <div class="rounded-md border ${line.conf < 0.93 ? 'border-amber-400 bg-amber-50' : 'border-slate-200'} px-1 py-0.5">
-                    <img src="${line.img}" alt="악보 원본 가사 줄" class="w-full h-auto" />
+                    ${line.imgs.map(src => `<img src="${src}" alt="악보 원본 가사 줄" class="max-w-full h-auto" style="max-height:30px" />`).join('')}
                     ${line.conf < 0.93 ? '<span class="text-[10px] font-semibold text-amber-700">확인 필요</span>' : ''}
                   </div>
                 `).join('')}

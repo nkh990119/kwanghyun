@@ -58,7 +58,7 @@ export async function createEngine(ort, files, opt) {
         }
         const rows = [];
         for (const row of b.rows) {
-          const rs = []; for (const s of C.packRow(N, w, h, row)) rs.push(await read(s));
+          const rs = []; const strips = C.packRow(N, w, h, row); for (const s of strips) rs.push(await read(s));
           let text = rs.map(r => r.text).join(''), conf = rs.reduce((a, r) => a + r.conf, 0) / rs.length, num = 0;
           const m = text.match(/^\s*[(\[]?([1-6])\s*[.,)\]절:]*\s*(?=\S)/); if (m) { num = +m[1]; text = text.slice(m[0].length); }
           const hg = (text.match(/[가-힣]/g) || []).length, la = (text.match(/[A-Za-z]/g) || []).length;
@@ -67,7 +67,7 @@ export async function createEngine(ort, files, opt) {
           if (hg) text = text.replace(/[|_~^=<>\[\]{}\\\/*#@·•°`"-]/g, '').replace(/\d(?=\s|$)/g, '');
           if (C.parseForm(text)) continue;
           lastY = Math.max(lastY, row.y1 + 2);
-          rows.push({ text: text.trim(), conf, num, box: [Math.min(...row.comps.map(c => c.x0)), row.y0, Math.max(...row.comps.map(c => c.x1)), row.y1] });
+          rows.push({ text: text.trim(), conf, num, strips, box: [Math.min(...row.comps.map(c => c.x0)), row.y0, Math.max(...row.comps.map(c => c.x1)), row.y1] });
         }
         if (rows.length || section) systems.push({ section, rows });
       }

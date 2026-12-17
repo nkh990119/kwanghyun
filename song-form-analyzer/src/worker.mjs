@@ -24,7 +24,7 @@ self.onmessage = async ({ data: { id, rgba, w, h } }) => {
     ready ||= load().catch(e => { ready = null; throw e; }); const E = await ready;
     const p = new Uint8ClampedArray(rgba), g = new Uint8Array(w * h); for (let i = 0; i < g.length; i++) g[i] = p[i * 4] * .299 + p[i * 4 + 1] * .587 + p[i * 4 + 2] * .114;
     const r = await E.analyze(g, w, h, (msg, pct) => postMessage({ type: 'progress', id, msg, pct }));
-    const review = {}; for (const [k, L] of Object.entries(r.review)) review[k] = L.map(l => { const [a, b, c, d] = l.box, q = (d - b) * .25; return { text: l.text, conf: l.conf, img: crop(r.N, w, h, a - q, b - q, c + q, d + q) }; });
+    const review = {}; for (const [k, L] of Object.entries(r.review)) review[k] = L.map(l => { const [a, b, c, d] = l.box, q = (d - b) * .25; return { text: l.text, conf: l.conf, imgs: l.strips || [crop(r.N, w, h, a - q, b - q, c + q, d + q)] }; });
     postMessage({ type: 'done', id, result: { title: r.title, artist: r.artist, songForm: r.songForm, parts: r.parts, review, staves: r.staves } });
   } catch (e) { postMessage({ type: 'error', id, message: e?.message || String(e) }); }
 };

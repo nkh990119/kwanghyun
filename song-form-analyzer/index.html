@@ -253,6 +253,20 @@
   </footer>
 
   <script>
+    // 새 버전 자동 반영: 브라우저에 저장된 옛 페이지가 뜨면 최신본으로 새로고침
+    const APP_VERSION = '2026-12-19-web';
+    (async () => {
+      try {
+        if (sessionStorage.getItem('sfa-reloaded') === APP_VERSION) return;
+        const live = await (await fetch(location.pathname, { cache: 'reload' })).text();
+        const v = live.match(/APP_VERSION = '([^']+)'/)?.[1];
+        if (v && v !== APP_VERSION) {
+          sessionStorage.setItem('sfa-reloaded', v);
+          location.reload();
+        }
+      } catch (_) { /* 오프라인이면 무시 */ }
+    })();
+
     // Initialize PDF.js worker
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -540,7 +554,7 @@
 
     function getOcrWorker() {
       if (ocrWorker) return ocrWorker;
-      ocrWorker = new Worker('ocr-worker.js?v=4', { type: 'module' });
+      ocrWorker = new Worker('ocr-worker.js?v=' + APP_VERSION, { type: 'module' });
       ocrWorker.onmessage = ({ data }) => {
         if (data.type === 'load') {
           if (data.pct < 100) showProgress(data.cached ? '저장된 인식 모델 불러오는 중' : '인식 모델 내려받는 중 (처음 한 번)', data.pct);

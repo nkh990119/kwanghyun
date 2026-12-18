@@ -147,7 +147,11 @@
             <div class="flex justify-between gap-2 text-[11px] text-slate-500 mb-1"><span id="ocr-progress-text">준비 중</span><span id="ocr-progress-pct" class="font-bold text-indigo-600">0%</span></div>
             <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div id="ocr-progress-bar" class="h-full bg-indigo-600 transition-all" style="width:0%"></div></div>
           </div>
-          <p class="text-[11px] text-slate-400 leading-relaxed">처음 한 번은 인식 모델(약 41MB)을 내려받습니다. 악보는 서버로 전송되지 않고 이 기기에서만 처리됩니다.</p>
+          <label class="flex items-start gap-2 text-xs text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" id="web-lookup" checked class="mt-0.5 accent-indigo-600" />
+            <span>인식한 제목으로 웹 가사를 찾아 대조·교정 (LRCLIB)</span>
+          </label>
+          <p class="text-[11px] text-slate-400 leading-relaxed">처음 한 번은 인식 모델(약 41MB)을 내려받습니다. 악보 이미지는 서버로 보내지 않고 이 기기에서 처리합니다. 웹 가사 대조를 켜면 곡 제목과 첫 가사 줄만 lrclib.net 검색에 사용됩니다.</p>
         </div>
       </div>
 
@@ -245,7 +249,7 @@
 
   <!-- Footer -->
   <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-400">
-    찬양팀 및 교회 방송실 자막·콘티 준비 도우미 · 악보는 이 브라우저 안에서만 처리되며 전송·저장되지 않습니다 · <a href="licenses/NOTICE.md" class="underline">오픈소스 고지</a>
+    찬양팀 및 교회 방송실 자막·콘티 준비 도우미 · 악보 이미지는 이 브라우저 안에서만 처리됩니다 (웹 가사 대조 시 제목·첫 줄만 검색에 사용) · <a href="licenses/NOTICE.md" class="underline">오픈소스 고지</a>
   </footer>
 
   <script>
@@ -536,7 +540,7 @@
 
     function getOcrWorker() {
       if (ocrWorker) return ocrWorker;
-      ocrWorker = new Worker('ocr-worker.js?v=3', { type: 'module' });
+      ocrWorker = new Worker('ocr-worker.js?v=4', { type: 'module' });
       ocrWorker.onmessage = ({ data }) => {
         if (data.type === 'load') {
           if (data.pct < 100) showProgress(data.cached ? '저장된 인식 모델 불러오는 중' : '인식 모델 내려받는 중 (처음 한 번)', data.pct);
@@ -577,6 +581,158 @@
         ocrJobs.set(sheet.id, { resolve, reject });
         getOcrWorker().postMessage({ id: sheet.id, rgba, w, h }, [rgba]);
       });
+    }
+
+    // =========================================================================
+    // 웹 가사 대조 (LRCLIB 공개 가사 API · 키 불필요)
+    // =========================================================================
+    const squash = str => String(str || '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
+
+    // pat과 가장 비슷한 text의 부분 문자열 찾기 (근사 문자열 매칭)
+    function approxFind(pat, text) {
+      const m = pat.length, n = text.length;
+      if (!m || !n) return null;
+      let prev = new Int32Array(n + 1), start = new Int32Array(n + 1);
+      for (let j = 0; j <= n; j++) start[j] = j;
+      for (let i = 1; i <= m; i++) {
+        const cur = new Int32Array(n + 1), cs = new Int32Array(n + 1);
+        cur[0] = i;
+        for (let j = 1; j <= n; j++) {
+          const sub = prev[j - 1] + (pat[i - 1] === text[j - 1] ? 0 : 1), del = prev[j] + 1, ins = cur[j - 1] + 1;
+          if (sub <= del && sub <= ins) { cur[j] = sub; cs[j] = start[j - 1]; }
+          else if (del <= ins) { cur[j] = del; cs[j] = start[j]; }
+          else { cur[j] = ins; cs[j] = cs[j - 1]; }
+        }
+        prev = cur; start = cs;
+      }
+      let best = 1;
+      for (let j = 1; j <= n; j++) if (prev[j] < prev[best]) best = j;
+      return { dist: prev[best], s: start[best], e: best, sim: 1 - prev[best] / m };
+    }
+
+    // 웹 가사 원문에서 squash 기준 구간을 원래 글자(띄어쓰기·줄바꿈 포함)로 잘라내기
+    function prepareWebLyrics(raw) {
+      const text = raw.replace(/\r/g, '').replace(/\[[^\]]*\]/g, '').replace(/\n{2,}/g, '\n').trim();
+      let sq = '';
+      const pos = [];
+      for (let i = 0; i < text.length; i++) {
+        const c = squash(text[i]);
+        if (c) { sq += c; pos.push(i); }
+      }
+      return { text, sq, pos };
+    }
+
+    function matchText(ocr, W) {
+      const pat = squash(ocr);
+      if (pat.length < 4) return null;
+      const r = approxFind(pat, W.sq);
+      if (!r || r.e <= r.s) return null;
+      const span = W.text.slice(W.pos[r.s], W.pos[r.e - 1] + 1)
+        .split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+      return { ...r, span, len: pat.length };
+    }
+
+    async function searchLrclib(queries) {
+      const seen = new Map();
+      for (const q of queries) {
+        if (!q || squash(q).length < 2) continue;
+        try {
+          const res = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(q));
+          if (!res.ok) continue;
+          for (const it of await res.json()) {
+            if (it.plainLyrics && !it.instrumental && !seen.has(it.id)) seen.set(it.id, it);
+          }
+        } catch (_) { /* 오프라인 등: 다음 검색어로 */ }
+        if (seen.size >= 30) break;
+      }
+      return [...seen.values()].slice(0, 30);
+    }
+
+    // OCR 파트 가사를 웹 가사와 대조해 일치하는 부분을 교정
+    async function matchWebLyrics(song, query) {
+      const ocrParts = song.ocrParts || { ...song.parts };
+      const firstLine = Object.values(ocrParts)[0]?.split('\n')[0] || '';
+      const queries = [query || song.title, song.artist && `${query || song.title} ${song.artist}`, firstLine];
+      const candidates = await searchLrclib(queries);
+      const total = Object.values(ocrParts).reduce((a, t) => a + squash(t).length, 0);
+      let best = null;
+      for (const cand of candidates) {
+        const W = prepareWebLyrics(cand.plainLyrics);
+        let hit = 0;
+        const fixed = {};
+        for (const [key, ocr] of Object.entries(ocrParts)) {
+          const whole = matchText(ocr, W);
+          if (whole && whole.sim >= 0.6) { fixed[key] = whole; hit += whole.len * whole.sim; continue; }
+          // 파트 전체가 안 맞으면 줄 단위로 대조
+          const lines = ocr.split('\n').map(l => { const m = matchText(l, W); return m && m.sim >= 0.65 ? m : { span: l, len: squash(l).length, sim: 0, keep: true }; });
+          if (lines.some(l => !l.keep)) {
+            fixed[key] = { span: lines.map(l => l.span).join('\n'), lineWise: true, sim: lines.reduce((a, l) => a + l.sim * l.len, 0) / Math.max(1, lines.reduce((a, l) => a + l.len, 0)) };
+            hit += lines.filter(l => !l.keep).reduce((a, l) => a + l.len * l.sim, 0);
+          }
+        }
+        const score = total ? hit / total : 0;
+        if (!best || score > best.score) best = { cand, score, fixed };
+      }
+      song.ocrParts = ocrParts;
+      if (!best || best.score < 0.5) {
+        song.webMatch = { found: false, searched: candidates.length };
+        return song;
+      }
+      const parts = {}, partInfo = {};
+      for (const [key, ocr] of Object.entries(ocrParts)) {
+        const f = best.fixed[key];
+        parts[key] = f ? f.span : ocr;
+        partInfo[key] = !f ? 'ocr' : squash(f.span) === squash(ocr) ? 'same' : 'fixed';
+      }
+      song.parts = parts;
+      song.webMatch = {
+        found: true,
+        label: `${best.cand.trackName} / ${best.cand.artistName}`,
+        score: best.score,
+        partInfo,
+        fixedCount: Object.values(partInfo).filter(v => v === 'fixed').length
+      };
+      if (!song.artist) song.artist = best.cand.artistName;
+      return song;
+    }
+
+    async function researchWebLyrics(songId) {
+      flushEdits();
+      const song = state.songs.find(s => s.id === songId);
+      if (!song) return;
+      if (song.webMatch?.found === false || !song.ocrParts) song.ocrParts = { ...song.parts };
+      showToast('웹에서 가사를 다시 찾는 중...', 'info');
+      await matchWebLyrics(song, song.title);
+      recalculateSongLyrics(song);
+      renderResultsWorkspace();
+      showToast(song.webMatch.found ? `웹 가사와 대조했습니다 (일치도 ${Math.round(song.webMatch.score * 100)}%)` : '일치하는 웹 가사를 찾지 못했습니다.', song.webMatch.found ? 'success' : 'error');
+    }
+
+    function revertToOcr(songId) {
+      flushEdits();
+      const song = state.songs.find(s => s.id === songId);
+      if (!song?.ocrParts) return;
+      song.parts = { ...song.ocrParts };
+      song.webMatch = { found: false, reverted: true };
+      recalculateSongLyrics(song);
+      renderResultsWorkspace();
+      showToast('OCR 인식 원문으로 되돌렸습니다.', 'info');
+    }
+
+    function webMatchBanner(song) {
+      const w = song.webMatch;
+      if (!w) return '';
+      const btn = (fn, label) => `<button onclick="${fn}('${song.id}')" class="px-2 py-0.5 rounded-md bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold">${label}</button>`;
+      if (w.found) return `
+        <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+          <span>웹 가사 대조: <b>${escapeHtml(w.label)}</b> (일치도 ${Math.round(w.score * 100)}%) · ${w.fixedCount ? `${w.fixedCount}개 파트를 웹 가사로 교정` : 'OCR 결과와 같음'} · 출처 LRCLIB</span>
+          ${btn('revertToOcr', 'OCR 원문으로 되돌리기')}
+        </div>`;
+      return `
+        <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+          <span>${w.reverted ? 'OCR 원문을 사용 중입니다.' : '웹에서 일치하는 가사를 찾지 못해 OCR 결과를 그대로 썼습니다. 제목을 고친 뒤 다시 검색해 보세요.'}</span>
+          ${btn('researchWebLyrics', '웹 가사 다시 검색')}
+        </div>`;
     }
 
     // 원본 줄 이미지(회색조)를 화면에 보여줄 수 있는 주소로 변환
@@ -668,6 +824,12 @@
           slides: [],
           isEditingParts: true // 인식 결과를 원본과 바로 비교할 수 있게 펼쳐 둠
         };
+
+        if (document.getElementById('web-lookup')?.checked !== false) {
+          showProgress('웹에서 가사 찾아 대조 중', 99);
+          await matchWebLyrics(songObj);
+          if (!state.sheets.includes(sheet)) return;
+        }
 
         recalculateSongLyrics(songObj);
 
@@ -972,6 +1134,7 @@
                   <label class="flex items-center gap-1.5 text-xs font-bold text-indigo-800">파트
                     <input id="part-name-${song.id}-${kIdx}" value="${escapeHtml(key)}" aria-label="파트 이름" class="w-24 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-100 font-extrabold text-xs focus:outline-none focus:border-indigo-500" />
                   </label>
+                  ${song.webMatch?.found ? `<span class="text-[10px] font-semibold ${song.webMatch.partInfo?.[key] === 'ocr' ? 'text-amber-700' : 'text-emerald-700'}">${{ fixed: '웹 가사로 교정', same: '웹 가사와 일치', ocr: 'OCR 결과 (웹에 없음)' }[song.webMatch.partInfo?.[key]] || ''}</span>` : ''}
                   ${partKeys.length > 1 ? `
                     <button onclick="deletePartFromSong('${song.id}', ${kIdx})" class="text-[11px] text-rose-500 hover:underline">삭제</button>
                   ` : ''}
@@ -1083,6 +1246,8 @@
               </span>
             </div>
 
+            ${webMatchBanner(song)}
+
             ${song.formDetected === false ? '<p class="mt-2 text-[11px] text-amber-700">악보에서 송폼을 찾지 못해 파트 순서대로 채웠습니다. 위 칸에 실제 송폼을 입력해 주세요.</p>' : ''}
 
             ${partsEditorHtml}
@@ -1153,6 +1318,7 @@
         while (parts[name] !== undefined) name += "'";
         parts[name] = textEl ? textEl.value.trim() : song.parts[key];
         if (song.review?.[key]) review[name] = song.review[key];
+        if (song.webMatch?.partInfo?.[key] && name !== key) { song.webMatch.partInfo[name] = song.webMatch.partInfo[key]; }
       });
       song.parts = parts;
       if (song.review) song.review = review;

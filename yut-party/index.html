@@ -248,10 +248,10 @@ const sfx={step:n=>{const f=n<0?392:[523.25,587.33,698.46,783.99,880][Math.min(4
   fan:()=>[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,.2,'triangle',.11,0,i*.1)),
   hug:()=>[660,880].forEach((f,i)=>tone(f,.18,'sine',.12,0,i*.12))
 };
-/* ---- BGM: 4/4, 120BPM, 2마디 반복 — 1마디 C G C G / 2마디 F G F G (박마다 코드 하나)
+/* ---- BGM: 4/4, 160BPM, 2마디 반복 — 1마디 C G C G / 2마디 F G F G (박마다 코드 하나)
    베이스: 4분음표 근음 단음 / 탑라인: 박마다 8분쉼표 + 8분음표 3화음(뒷박)
    효과음이 나면 BGM 버스를 -6dB(×0.501)로 낮췄다가 되돌림 */
-const BGM_V=2.4,DUCK=Math.pow(10,-6/20),BEAT=60/120;
+const BGM_V=2.4,DUCK=Math.pow(10,-6/20),BEAT=60/160;
 let bgmGain=null,bgmTimer=null,bgmNext=0,bgmBar=0;
 const CH={C:[[261.63,329.63,392.0],65.41],G:[[246.94,293.66,392.0],98.0],F:[[220.0,261.63,349.23],87.31]};
 const PROG=[['C','G','C','G'],['F','G','F','G']];

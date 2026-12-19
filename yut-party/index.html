@@ -243,9 +243,12 @@ function flash(){const f=$('flash');f.style.transition='none';f.style.opacity='.
 
 /* ---------- sound ---------- */
 let AC=null,muted=false;
+/* 마스터 버스: 모든 소리(BGM·효과음)가 75Hz 로우컷(24dB/옥타브 하이패스 2단)을 거쳐 스피커로 */
+let MASTER=null;
+function master(){if(!MASTER){const h1=AC.createBiquadFilter(),h2=AC.createBiquadFilter();[h1,h2].forEach(h=>{h.type='highpass';h.frequency.value=75;h.Q.value=.707});h1.connect(h2).connect(AC.destination);MASTER=h1}return MASTER}
 function ac(){try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}return AC}
-function tone(f,d,type='sine',v=.12,slide=0,delay=0){const a=AC;if(!a||muted)return;duck(delay);const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02)}
-function noise(d,v=.2,f=1200,delay=0){const a=AC;if(!a||muted)return;duck(delay);const t=a.currentTime+delay,b=a.createBuffer(1,a.sampleRate*d,a.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length);const s=a.createBufferSource(),fl=a.createBiquadFilter(),g=a.createGain();fl.type='bandpass';fl.frequency.value=f;s.buffer=b;g.gain.value=v;s.connect(fl).connect(g).connect(a.destination);s.start(t)}
+function tone(f,d,type='sine',v=.12,slide=0,delay=0){const a=AC;if(!a||muted)return;duck(delay);const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(master());o.start(t);o.stop(t+d+.02)}
+function noise(d,v=.2,f=1200,delay=0){const a=AC;if(!a||muted)return;duck(delay);const t=a.currentTime+delay,b=a.createBuffer(1,a.sampleRate*d,a.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length);const s=a.createBufferSource(),fl=a.createBiquadFilter(),g=a.createGain();fl.type='bandpass';fl.frequency.value=f;s.buffer=b;g.gain.value=v;s.connect(fl).connect(g).connect(master());s.start(t)}
 const sfx={step:n=>{const f=n<0?392:[523.25,587.33,698.46,783.99,880][Math.min(4,n-1)];tone(f,.32,'triangle',.15);tone(f*2,.18,'sine',.05)},sad:()=>{tone(420,.5,'triangle',.1,-180);tone(320,.7,'triangle',.1,-140,.3)},
   jump:()=>tone(260,.16,'square',.05,520),land:()=>{tone(140,.14,'sine',.22,-70);noise(.08,.12,500)},
   rattle:()=>{for(let i=0;i<3;i++)noise(.04,.1,2500,i*.05)},whoosh:()=>noise(.3,.2,900),clack:()=>{for(let i=0;i<4;i++){tone(700+Math.random()*500,.06,'triangle',.1,0,i*.05+Math.random()*.03)}},
@@ -255,16 +258,16 @@ const sfx={step:n=>{const f=n<0?392:[523.25,587.33,698.46,783.99,880][Math.min(4
   fan:()=>[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,.2,'triangle',.11,0,i*.1)),
   hug:()=>[660,880].forEach((f,i)=>tone(f,.18,'sine',.12,0,i*.12))
 };
-/* ---- BGM: 4/4, 160BPM, 2마디 반복 — 1마디 C G C G / 2마디 베이스 F C F C·탑라인 F
+/* ---- BGM: 4/4, 160BPM, 2마디 반복 — 1마디 베이스 C G C G·탑라인 C / 2마디 베이스 F C F C·탑라인 F
    순수 사인파만 사용(디스토션·삼각파·배음 레이어 없음), 스타카토
    베이스: 4분음표 근음 단음 (C3·G3, F는 F2) + 사인파 배음 / 탑라인: 박마다 8분쉼표 + 8분음표 3화음(뒷박)
    효과음이 나면 BGM 버스를 -6dB(×0.501)로 낮췄다가 되돌림 */
 const BGM_V=2,DUCK=Math.pow(10,-6/20),BEAT=60/160;
 let bgmGain=null,bgmTimer=null,bgmNext=0,bgmBar=0;
 const CH={C:[[261.63,329.63,392.0],130.81],G:[[246.94,293.66,392.0],196.0],F:[[220.0,261.63,349.23],87.31]};
-/* [베이스 근음, 탑라인 코드] — 2마디는 베이스 F C F C, 탑라인은 전부 F */
-const PROG=[[['C','C'],['G','G'],['C','C'],['G','G']],[['F','F'],['C','F'],['F','F'],['C','F']]];
-function bgmBus(){if(!bgmGain){bgmGain=AC.createGain();bgmGain.gain.value=muted?0:BGM_V;bgmGain.connect(AC.destination)}return bgmGain}
+/* [베이스 근음, 탑라인 코드] — 1마디 베이스 C G C G·탑라인 전부 C / 2마디 베이스 F C F C·탑라인 전부 F */
+const PROG=[[['C','C'],['G','C'],['C','C'],['G','C']],[['F','F'],['C','F'],['F','F'],['C','F']]];
+function bgmBus(){if(!bgmGain){bgmGain=AC.createGain();bgmGain.gain.value=muted?0:BGM_V;bgmGain.connect(master())}return bgmGain}
 function duck(delay=0){if(!bgmGain||!bgmTimer)return;const t=AC.currentTime+delay,g=bgmGain.gain;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.setTargetAtTime(BGM_V*DUCK,t,.015);g.setTargetAtTime(BGM_V,t+.3,.15)}
 /* 스타카토 사인파: 빠른 어택 + 짧은 감쇠 */
 function bgmNote(f,t,d,v){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(bgmBus());o.start(t);o.stop(t+d+.02)}

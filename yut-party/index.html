@@ -266,7 +266,7 @@ function bgmBus(){if(!bgmGain){bgmGain=AC.createGain();bgmGain.gain.value=muted?
   /* 4배(+12dB) 키운 만큼 찢어지지 않게 리미터처럼 쓰는 컴프레서 */
   const c=AC.createDynamicsCompressor();c.threshold.value=-6;c.knee.value=4;c.ratio.value=12;c.attack.value=.002;c.release.value=.08;
   /* 디스토션: 소프트 클리핑 웨이브셰이퍼로 배음을 더해 거칠고 꽉 찬 소리 */
-  const ws=AC.createWaveShaper(),N=2048,cv=new Float32Array(N),k=6;for(let i=0;i<N;i++){const x=i/(N-1)*2-1;cv[i]=Math.tanh(k*x)/Math.tanh(k)}ws.curve=cv;ws.oversample='2x';
+  const ws=AC.createWaveShaper(),N=2048,cv=new Float32Array(N),k=3;for(let i=0;i<N;i++){const x=i/(N-1)*2-1;cv[i]=Math.tanh(k*x)/Math.tanh(k)}ws.curve=cv;ws.oversample='2x';
   const post=AC.createGain();post.gain.value=.9;bgmGain.connect(ws).connect(c).connect(post).connect(AC.destination)}return bgmGain}
 function duck(delay=0){if(!bgmGain||!bgmTimer)return;const t=AC.currentTime+delay,g=bgmGain.gain;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.setTargetAtTime(BGM_V*DUCK,t,.015);g.setTargetAtTime(BGM_V,t+.3,.15)}
 /* 스타카토: 아주 빠른 어택 + 짧고 급한 감쇠, 시작 순간 음정이 살짝 위에서 떨어져 통통 튀는 느낌 */
@@ -274,9 +274,9 @@ function bgmNote(f,t,d,type,v){const o=AC.createOscillator(),g=AC.createGain();o
 function schedBar(t,bar){const bar4=PROG[bar%2];
   bar4.forEach((name,k)=>{const[ch,root]=CH[name],tb=t+k*BEAT,v=k===0?1:.85;
     /* 베이스 4분음표: 근음 + 폰 스피커용 옥타브 배음 */
-    bgmNote(root,tb,.2,'triangle',.45*v);bgmNote(root*2,tb,.17,'triangle',.3*v);bgmNote(root*4,tb,.08,'triangle',.07*v);
+    bgmNote(root,tb,.2,'sine',.5*v);bgmNote(root*2,tb,.17,'sine',.34*v);bgmNote(root*4,tb,.08,'sine',.08*v);
     /* 탑라인: 8분쉼표 뒤 8분음표 코드 */
-    const to=tb+BEAT/2;ch.forEach(f=>{bgmNote(f,to,.13,'triangle',.2);bgmNote(f*2,to,.07,'triangle',.05)})})}
+    const to=tb+BEAT/2;ch.forEach(f=>{bgmNote(f,to,.13,'sine',.24);bgmNote(f*2,to,.07,'sine',.05)})})}
 function bgmStart(){if(bgmTimer||!ac())return;bgmBus();{const g=bgmGain.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(muted?0:BGM_V,t)}bgmNext=AC.currentTime+.1;bgmBar=0;
   const tick=()=>{while(bgmNext<AC.currentTime+.6){schedBar(bgmNext,bgmBar);bgmNext+=4*BEAT;bgmBar++}};tick();bgmTimer=setInterval(tick,150)}
 function bgmStop(){if(bgmTimer)clearInterval(bgmTimer);bgmTimer=null;if(bgmGain&&AC){const g=bgmGain.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(0,t+.4);setTimeout(()=>{if(!bgmTimer&&bgmGain){bgmGain.disconnect();bgmGain=null}},600)}}

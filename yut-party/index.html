@@ -124,6 +124,13 @@ body.night{background:linear-gradient(#05051a,#1a0b2e 60%,#2b0f3a)}
 .start{width:100%;height:58px;border-radius:18px;background:linear-gradient(#ff8a3d,#e5413a);color:#fff;font-size:24px;box-shadow:0 6px 0 #9b2019}
 .start:active{transform:translateY(3px)}
 </style>
+<style>
+#splash{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:linear-gradient(#3d9bff 0%,#8fcbff 50%,#ffd9ec 100%);cursor:pointer;text-align:center}
+#splash h1{font-family:'Black Han Sans',sans-serif;font-weight:400;font-size:min(22vw,110px);line-height:1;margin:0;color:#fff;-webkit-text-stroke:8px var(--ink);paint-order:stroke fill;text-shadow:0 8px 0 var(--ink)}
+#splash h1 em{font-style:normal;color:var(--gold)}
+#splash p{margin:22px 0 0;display:inline-block;background:var(--ink);color:#fff;padding:12px 22px;border-radius:999px;font-size:19px;animation:hp 1.1s ease-in-out infinite}
+</style>
+<div id="splash"><div><h1>윷 <em>파티</em></h1><p>화면을 터치하면 시작해요</p></div></div>
 <div class="ov" id="setup">
   <div class="card">
     <h1>윷 <em>파티</em></h1>
@@ -1038,7 +1045,7 @@ function snap(){if(G.phase==='setup'||G.phase==='win')return{};return{cfg:G.cfg,
 window.claude?.hot?.snapshot?.(snap);
 function start(d){
   resize();buildPieces();overView();cam.look.copy(cam.dLook);cam.r=cam.dr*1.5;
-  if(d&&d.cfg&&d.p){Object.assign(G.cfg,d.cfg);G.turn=d.turn;G.pidx=d.pidx;$('setup').hidden=true;buildPieces();
+  if(d&&d.cfg&&d.p){$('splash').hidden=true;Object.assign(G.cfg,d.cfg);G.turn=d.turn;G.pidx=d.pidx;$('setup').hidden=true;buildPieces();
     d.p.forEach((a,i)=>{const p=pcs[i];if(!p)return;[p.route,p.idx,p.on,p.fin]=a;if(p.on)p.anchor={type:'node',id:nodeOf(p),k:a[4]};if(p.fin)p.obj.visible=false;anchorPos(p,p.obj.position)});
     G.queue=d.queue||[];G.throwsLeft=d.tl||0;renderHUD();
     if(G.throwsLeft>0)toThrow();else if(G.queue.length)enterMove();else endTurn();}
@@ -1048,8 +1055,13 @@ function start(d){
 const hot=window.claude?.hot;hot?.ready?hot.ready(start):start(hot?.data??{});
 /* 링크를 열자마자 BGM: 바로 재생을 시도하고, 브라우저가 첫 터치 전 소리를 막으면 화면 어디든 처음 닿는 순간 재생 */
 try{ac();bgmStart()}catch(e){}
-const unlock=()=>{try{ac();if(!bgmTimer&&G.phase!=='win')bgmStart();if(AC&&AC.state==='running')['pointerdown','touchstart','keydown','click'].forEach(ev=>removeEventListener(ev,unlock,true))}catch(e){}};
-['pointerdown','touchstart','keydown','click'].forEach(ev=>addEventListener(ev,unlock,true));
+/* 휴대폰 브라우저는 첫 터치 전 소리를 막으므로: 첫 터치(어디든)에서 오디오를 깨우고 무음 버퍼를 한 번 재생(iOS 잠금 해제) → BGM 시작 */
+const UNLOCK_EV=['pointerdown','touchstart','touchend','mousedown','keydown','click'];
+const unlock=()=>{try{ac();if(AC){const b=AC.createBuffer(1,1,22050),src=AC.createBufferSource();src.buffer=b;src.connect(AC.destination);src.start(0)}
+  if(!bgmTimer&&G.phase!=='win')bgmStart();if(AC&&AC.state==='running')UNLOCK_EV.forEach(ev=>removeEventListener(ev,unlock,true))}catch(e){}};
+UNLOCK_EV.forEach(ev=>addEventListener(ev,unlock,true));
+/* 첫 화면: 터치하면 BGM과 함께 시작 화면으로 */
+$('splash').addEventListener('click',()=>{unlock();$('splash').hidden=true;sfx.pop()});
 }
 </script>
 </body>

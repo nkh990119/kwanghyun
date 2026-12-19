@@ -257,11 +257,11 @@ const sfx={step:n=>{const f=n<0?392:[523.25,587.33,698.46,783.99,880][Math.min(4
 };
 /* ---- BGM: 4/4, 160BPM, 2마디 반복 — 1마디 C G C G / 2마디 F C F C (박마다 코드 하나)
    순수 사인파만 사용(디스토션·삼각파·배음 레이어 없음), 스타카토
-   베이스: 4분음표 근음 단음 (C2·G2, F는 한 옥타브 아래 F1) + 사인파 배음 / 탑라인: 박마다 8분쉼표 + 8분음표 3화음(뒷박)
+   베이스: 4분음표 근음 단음 (C3·G3, F는 F2) + 사인파 배음 / 탑라인: 박마다 8분쉼표 + 8분음표 3화음(뒷박)
    효과음이 나면 BGM 버스를 -6dB(×0.501)로 낮췄다가 되돌림 */
 const BGM_V=2,DUCK=Math.pow(10,-6/20),BEAT=60/160;
 let bgmGain=null,bgmTimer=null,bgmNext=0,bgmBar=0;
-const CH={C:[[261.63,329.63,392.0],65.41],G:[[246.94,293.66,392.0],98.0],F:[[220.0,261.63,349.23],43.65]};
+const CH={C:[[261.63,329.63,392.0],130.81],G:[[246.94,293.66,392.0],196.0],F:[[220.0,261.63,349.23],87.31]};
 const PROG=[['C','G','C','G'],['F','C','F','C']];
 function bgmBus(){if(!bgmGain){bgmGain=AC.createGain();bgmGain.gain.value=muted?0:BGM_V;bgmGain.connect(AC.destination)}return bgmGain}
 function duck(delay=0){if(!bgmGain||!bgmTimer)return;const t=AC.currentTime+delay,g=bgmGain.gain;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.setTargetAtTime(BGM_V*DUCK,t,.015);g.setTargetAtTime(BGM_V,t+.3,.15)}
@@ -269,7 +269,7 @@ function duck(delay=0){if(!bgmGain||!bgmTimer)return;const t=AC.currentTime+dela
 function bgmNote(f,t,d,v){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(bgmBus());o.start(t);o.stop(t+d+.02)}
 function schedBar(t,bar){PROG[bar%2].forEach((name,k)=>{const[ch,root]=CH[name],tb=t+k*BEAT,v=k===0?1:.85;
     /* 베이스: 근음 사인파 + 사인파 배음(2·3·4배) — 휴대폰 스피커에서도 들리도록 */
-    [[1,.42],[2,.24],[3,.1],[4,.06]].forEach(([h,a])=>bgmNote(root*h,tb,.22-h*.015,a*v));
+    [[1,.35],[2,.2],[3,.085],[4,.05]].forEach(([h,a])=>bgmNote(root*h,tb,.22-h*.015,a*v));
     const to=tb+BEAT/2;ch.forEach(f=>bgmNote(f,to,.14,.2))})}
 function bgmStart(){if(bgmTimer||!ac())return;if(bgmGain){bgmGain.disconnect();bgmGain=null}bgmBus();bgmNext=AC.currentTime+.1;bgmBar=0;
   const tick=()=>{while(bgmNext<AC.currentTime+.6){schedBar(bgmNext,bgmBar);bgmNext+=4*BEAT;bgmBar++}};tick();bgmTimer=setInterval(tick,150)}

@@ -251,19 +251,22 @@ const sfx={step:n=>{const f=n<0?392:[523.25,587.33,698.46,783.99,880][Math.min(4
 /* ---- BGM: 4/4, 120BPM, 2마디 반복 — 1마디 C G C G / 2마디 F G F G (박마다 코드 하나)
    베이스: 4분음표 근음 단음 / 탑라인: 박마다 8분쉼표 + 8분음표 3화음(뒷박)
    효과음이 나면 BGM 버스를 -6dB(×0.501)로 낮췄다가 되돌림 */
-const BGM_V=.6,DUCK=Math.pow(10,-6/20),BEAT=60/120;
+const BGM_V=2.4,DUCK=Math.pow(10,-6/20),BEAT=60/120;
 let bgmGain=null,bgmTimer=null,bgmNext=0,bgmBar=0;
 const CH={C:[[261.63,329.63,392.0],65.41],G:[[246.94,293.66,392.0],98.0],F:[[220.0,261.63,349.23],87.31]};
 const PROG=[['C','G','C','G'],['F','G','F','G']];
-function bgmBus(){if(!bgmGain){bgmGain=AC.createGain();bgmGain.gain.value=muted?0:BGM_V;bgmGain.connect(AC.destination)}return bgmGain}
+function bgmBus(){if(!bgmGain){bgmGain=AC.createGain();bgmGain.gain.value=muted?0:BGM_V;
+  /* 4배(+12dB) 키운 만큼 찢어지지 않게 리미터처럼 쓰는 컴프레서 */
+  const c=AC.createDynamicsCompressor();c.threshold.value=-8;c.knee.value=4;c.ratio.value=12;c.attack.value=.002;c.release.value=.08;bgmGain.connect(c).connect(AC.destination)}return bgmGain}
 function duck(delay=0){if(!bgmGain||!bgmTimer)return;const t=AC.currentTime+delay,g=bgmGain.gain;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.setTargetAtTime(BGM_V*DUCK,t,.015);g.setTargetAtTime(BGM_V,t+.3,.15)}
-function bgmNote(f,t,d,type,v){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.012);g.gain.setTargetAtTime(v*.45,t+.012,d*.3);g.gain.setValueAtTime(v*.45,t+d*.85);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g).connect(bgmBus());o.start(t);o.stop(t+d+.05)}
+/* 스타카토: 아주 빠른 어택 + 짧고 급한 감쇠, 시작 순간 음정이 살짝 위에서 떨어져 통통 튀는 느낌 */
+function bgmNote(f,t,d,type,v){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f*1.05,t);o.frequency.exponentialRampToValueAtTime(f,t+.03);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.004);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(bgmBus());o.start(t);o.stop(t+d+.02)}
 function schedBar(t,bar){const bar4=PROG[bar%2];
   bar4.forEach((name,k)=>{const[ch,root]=CH[name],tb=t+k*BEAT,v=k===0?1:.85;
     /* 베이스 4분음표: 근음 + 폰 스피커용 옥타브 배음 */
-    bgmNote(root,tb,BEAT*.92,'sine',.45*v);bgmNote(root*2,tb,BEAT*.92,'triangle',.3*v);bgmNote(root*4,tb,BEAT*.5,'sine',.07*v);
+    bgmNote(root,tb,.2,'sine',.45*v);bgmNote(root*2,tb,.17,'triangle',.3*v);bgmNote(root*4,tb,.08,'sine',.07*v);
     /* 탑라인: 8분쉼표 뒤 8분음표 코드 */
-    const to=tb+BEAT/2;ch.forEach(f=>{bgmNote(f,to,BEAT*.46,'triangle',.2);bgmNote(f*2,to,BEAT*.3,'sine',.04)})})}
+    const to=tb+BEAT/2;ch.forEach(f=>{bgmNote(f,to,.13,'triangle',.2);bgmNote(f*2,to,.07,'sine',.04)})})}
 function bgmStart(){if(bgmTimer||!ac())return;bgmBus();{const g=bgmGain.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(muted?0:BGM_V,t)}bgmNext=AC.currentTime+.1;bgmBar=0;
   const tick=()=>{while(bgmNext<AC.currentTime+.6){schedBar(bgmNext,bgmBar);bgmNext+=4*BEAT;bgmBar++}};tick();bgmTimer=setInterval(tick,150)}
 function bgmStop(){if(bgmTimer)clearInterval(bgmTimer);bgmTimer=null;if(bgmGain&&AC){const g=bgmGain.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(0,t+.4);setTimeout(()=>{if(!bgmTimer&&bgmGain){bgmGain.disconnect();bgmGain=null}},600)}}
@@ -974,7 +977,7 @@ $('o_pvp').onclick=()=>{G.cfg.cpu=false;$('o_pvp').classList.add('on');$('o_cpu'
 $('o_cpu').onclick=()=>{G.cfg.cpu=true;$('o_cpu').classList.add('on');$('o_pvp').classList.remove('on');ac();sfx.pop()};
 function newGame(){ac();bgmStart();sfx.good();$('setup').hidden=true;$('win').hidden=true;G.cfg.players=1;G.turn=0;G.pidx=[0,0];buildPieces();renderHUD();overView();if(tutSeen)startTurn();else showTut(startTurn)}
 $('startBtn').onclick=newGame;
-$('againBtn').onclick=()=>{stopDance();$('win').hidden=true;$('setup').hidden=false;G.phase='setup';buildPieces();renderHUD();overView()};
+$('againBtn').onclick=()=>{stopDance();bgmStart();$('win').hidden=true;$('setup').hidden=false;G.phase='setup';buildPieces();renderHUD();overView()};
 
 /* ---------- loop ---------- */
 const tmp=new V3();let last=performance.now(),T=0;
@@ -1040,6 +1043,10 @@ function start(d){
   requestAnimationFrame(frame);
 }
 const hot=window.claude?.hot;hot?.ready?hot.ready(start):start(hot?.data??{});
+/* 링크를 열자마자 BGM: 바로 재생을 시도하고, 브라우저가 첫 터치 전 소리를 막으면 화면 어디든 처음 닿는 순간 재생 */
+try{ac();bgmStart()}catch(e){}
+const unlock=()=>{try{ac();if(!bgmTimer&&G.phase!=='win')bgmStart();if(AC&&AC.state==='running')['pointerdown','touchstart','keydown','click'].forEach(ev=>removeEventListener(ev,unlock,true))}catch(e){}};
+['pointerdown','touchstart','keydown','click'].forEach(ev=>addEventListener(ev,unlock,true));
 }
 </script>
 </body>

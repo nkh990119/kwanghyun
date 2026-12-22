@@ -345,8 +345,8 @@ async function spin(){if(spinning||hold||mode!=='spin'||!taps.length)return;rele
  const end=pose({lon:j.raw[0],lat:j.raw[1],roll:j.roll});let goal=null;const aim=()=>{if(!goal&&j.at)goal=toward(end,pose({lon:j.at[0],lat:j.at[1],roll:0}));return goal};
  for(let i=0;i<total;i++){const{k:d,s:sec}=taps[i],[name,dx,dy]=DIR[d],ms=(300+sec*850)*fast,last=i===total-1;pad(i);say(`${name}! ${sec.toFixed(2)}바퀴`,`${total}번 중 ${i+1}번째`);whoosh(ms/1000*1.25,.36,dx);
   const base={lon:cam.lon,lat:cam.lat,roll:cam.roll};let was=0,t0=-1;await tween(last?ms+500:ms,t=>{const now=360*sec*(1-(1-t)**2.4);cam.v=(now-was)*60;was=now;Object.assign(cam,base);roll(dx,dy,now);if(last){if(t0<0&&t<.55&&aim())t0=t;if(t0>=0)goal.go(pose(),ease((t-t0)/(1-t0)))}});if(k!==token)return;if(last&&t0>=0)j.there=true;if(!last){await wait(ms*.1);if(k!==token)return}}
- cam.v=0;if(!j.there){ // 아직 못 정했으면 멈추지 않고 천천히 더 돌면서 기다린다. 2.5초가 지나면 그때까지 찾은 곳으로 간다
-  const t0=performance.now(),[,dx,dy]=DIR[taps[total-1].k];let last=t0;while(!j.at){await tween(1,()=>{});if(k!==token)return;const n=performance.now(),e=n-t0;roll(dx,dy,Math.min(1,e/500)*18*Math.min(.05,(n-last)/1000));last=n;if(e>900)say('내려갈 거리를 찾는 중');if(e>2500)j.hurry(e>7000)}
+ cam.v=0;if(!j.there){ // 아직 못 정했으면 멈추지 않고 천천히 더 돌면서 기다린다. 4초가 지나면 그때까지 찾은 곳으로 간다
+  const t0=performance.now(),[,dx,dy]=DIR[taps[total-1].k];let last=t0;while(!j.at){await tween(1,()=>{});if(k!==token)return;const n=performance.now(),e=n-t0;roll(dx,dy,Math.min(1,e/500)*18*Math.min(.05,(n-last)/1000));last=n;if(e>900)say('내려갈 거리를 찾는 중');if(e>4000)j.hurry(e)}
   goal=toward(pose(),pose({lon:j.at[0],lat:j.at[1],roll:0}));const from=pose();say('');await tween(500+goal.ang*420,t=>goal.go(from,ease(t)));if(k!==token)return}
  cam.lon=j.at[0];cam.lat=j.at[1];cam.roll=0;await wait(150);if(k===token)touchdown()}
 function say(a,b){$('say').children[0].textContent=a;$('say').children[1].textContent=b||''}
@@ -643,8 +643,13 @@ async function openPhoto(o,j){const[i,cors]=await(o.img||fetchPhoto(o));o.img=nu
  const k=Math.min(1,1400/sh,6000/iw),c=document.createElement('canvas');c.width=Math.round(iw*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(i,0,sy,iw,sh,0,0,c.width,c.height);
  const tiny=document.createElement('canvas');tiny.width=24;tiny.height=14;tiny.getContext('2d').drawImage(c,0,0,24,14);let b=null;if(cors)try{b=await findPeople(c,j)}catch(e){console.warn(e)}
  const f=SH/c.height;return{...o,c,tiny,w:c.width*f,auto:!!b,close:(b||[]).some(q=>q.w*q.h>c.width*c.height*.15),boxes:(b||[]).map(q=>({cx:(q.x+q.w/2)*f,cy:(q.y+q.h/2)*f,rx:Math.max(q.w*f*.68,14),ry:Math.max(q.h*f*.6,22)}))}}
+// 거리 사진일 가능성: 360도 로드뷰 0, Panoramax 1, 제목에 길 이름이 있으면 2, 나머지 3
+const STREET=/\b(street|st|road|rd|avenue|ave|boulevard|blvd|square|plaza|market|downtown|crosswalk|sidewalk|traffic|bus|tram|rue|place|marché|calle|avenida|av|carrera|mercado|centro|rua|praça|largo|stra(ß|ss)e|platz|markt|via|piazza|corso|ulica|ul|jalan|pasar|cadde|sokak|gatan|straat|улица|площадь)\b|(stra(ß|ss)e|straat|gatan|platz)\b|거리|시장|通|街|市場|路/i;
+const rankOf=o=>o.full?0:o.src==='Panoramax'?1:STREET.test(o.id.replace(/^File:/,'').replace(/_/g,' '))?2:3;
+// 흑백 사진은 거리 사진으로 쓰지 않는다
+function gray(i){const c=document.createElement('canvas');c.width=32;c.height=18;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(i,0,0,32,18);const d=x.getImageData(0,0,32,18).data;let n=0;for(let k=0;k<d.length;k+=4)n+=Math.max(d[k],d[k+1],d[k+2])-Math.min(d[k],d[k+1],d[k+2]);return n/(d.length/4)<4}
 // 작은 사진으로 사람이 있는지만 재빨리 본다. 한 명이라도 보이면 바로 끝낸다
-async function peek(o,j){const[i,cors]=await fetchPhoto({url:o.small});if(j.dead)throw Error('취소');o.thumb=i;j.first??=o;if(!cors)return'?';const m=await detector();if(!m)return'?';
+async function peek(o,j){const[i,cors]=await fetchPhoto({url:o.small});if(j.dead)throw Error('취소');if(cors&&gray(i)){o.bad=true;throw Error('흑백 사진')}if(!cors)return'?';const m=await detector();if(!m)return'?';
  const pano=o.full&&PV&&Math.abs(i.naturalWidth/i.naturalHeight-2)<.03,z=m.size,t=document.createElement('canvas');t.width=t.height=z;const x=t.getContext('2d',{willReadFrequently:true}),run=()=>m.run(x.getImageData(0,0,z,z).data);
  if(pano){const r=Math.random()*TAU;for(const n of[0,3,1,4,2,5]){if(j.dead||j.at)return'';x.drawImage(PV.draw(i,z,z,{yaw:r+n*TAU/6,pitch:-.12,fov:1.4}),0,0);if((await run()).some(([a,d,w,h,s])=>s>=m.minScore&&h>z*.05&&d+h/2<z*.86))return'yes'}return''}
  const W0=i.naturalWidth,H0=i.naturalHeight*(o.full?.42:1),k=z/Math.max(W0,H0);x.fillStyle='#727272';x.fillRect(0,0,z,z);x.drawImage(i,0,o.full?i.naturalHeight*.3:0,W0,H0,(z-W0*k)/2,(z-H0*k)/2,W0*k,H0*k);
@@ -654,12 +659,13 @@ function findPhoto(ft,city,p,j){const cs=(city||[]).slice(0,6);if(!cs.length)cs.
  const here=o=>d3.geoContains(ft,o.at)||d3.geoDistance(o.at,[cs[0][1],cs[0][2]])<.004,none=()=>[],over=()=>j.dead||j.done;let settle;j.pick=new Promise(ok=>settle=ok);
  const commit=o=>{if(j.done)return;j.done=true;if(o&&!j.dead){roadOf(o);j.at=o.at;o.img=fetchPhoto(o);o.img.catch(()=>{})}else j.at=p;settle(o||null)};
  // 기다림이 길어지면 지금까지 본 것 중 가장 나은 곳으로 정한다
- j.hurry=last=>{const o=j.maybe||j.first||j.known;if(o)commit(o);else if(last)commit(null)};
+ const known=[],best=()=>known.filter(o=>!o.bad&&!o.seen0).sort((a,b)=>rankOf(a)-rankOf(b))[0];
+ j.hurry=ms=>{const o=best();if(o&&rankOf(o)<3)commit(o);else if(ms>5500&&(j.maybe||o))commit(j.maybe||o);else if(ms>8000)commit(null)};
  const used=new Set(),fresh=l=>l.filter(o=>!seen.has(o.id)&&!used.has(o.id)&&(used.add(o.id),true));
  // 여러 장을 한꺼번에 받아 먼저 온 것부터 본다
- const look3=async(l,max)=>{l=l.slice(0,max);if(l[0])j.known??=l[0];let n=0;await Promise.all([0,1,2].map(async()=>{while(n<l.length&&!over()){const o=l[n++];try{const v=await peek(o,j);if(over())return;if(v==='yes'||v==='?')return commit(o);if(!j.maybe||v==='close'&&!j.maybe.full)j.maybe=o}catch(e){if(!j.dead)console.warn('사진을 열지 못했습니다',e)}}}))};
+ const look3=async(l,max)=>{l=l.slice(0,max);known.push(...l);let n=0;await Promise.all([0,1,2].map(async()=>{while(n<l.length&&!over()){const o=l[n++];try{const v=await peek(o,j);if(over())return;if(v==='yes'||v==='?')return commit(o);o.seen0=true;if(!j.maybe||v==='close'&&!j.maybe.full||rankOf(o)<rankOf(j.maybe))j.maybe=o}catch(e){if(!j.dead)console.warn('사진을 열지 못했습니다',e)}}}))};
  const name=l=>{for(const o of l)o.place=nearCity(ft.properties.a,o.at)?.[0][0]||o.place;return l};
- (async()=>{const c=cs[0],street=l=>l.then(a=>fresh(a)),ask=c=>Promise.all([panoramax(c).catch(none),commons(c,12,'street').catch(none)]).then(([a,b])=>shuffle([...shuffle(a).slice(0,2),...shuffle(b).slice(0,3)]));
+ (async()=>{const c=cs[0],street=l=>l.then(a=>fresh(a)),ask=c=>Promise.all([panoramax(c).catch(none),commons(c,12,'street').catch(none)]).then(([a,b])=>[...shuffle(a).slice(0,2),...shuffle(b).sort((p,q)=>rankOf(p)-rankOf(q)).slice(0,3)]);
   // 일반 거리 사진도 처음부터 같이 물어 두고, 360도 로드뷰에서 못 찾으면 바로 쓴다
   const plain=cs.slice(0,2).map(ask);
   if(PV){const a=street(panos(c,25).catch(none)),b=street(panoramax(c,.07,true).then(l=>shuffle(l).slice(0,2)).catch(none)),d=street(panos(c,400).then(l=>l.filter(here)).catch(none));
@@ -667,7 +673,7 @@ function findPhoto(ft,city,p,j){const cs=(city||[]).slice(0,6);if(!cs.length)cs.
    if(!over()&&used.size<1)await look3(name(fresh(shuffle((await panoramax(c,1.5,true).catch(none)).filter(here)).slice(0,3))),3)}
   let left=6;for(let i=0;i<cs.length&&left>0&&!over();i++){const l=fresh(await(plain[i]||ask(cs[i])));await look3(l,left);left-=l.length}
   if(!over()&&!j.maybe)await look3(fresh(shuffle((await commons(c,150,'(street OR road OR town OR market)').catch(none)).filter(here))),3);
-  commit(j.maybe||j.first)})().catch(e=>{console.warn(e);j.hurry(true)});
+  commit(j.maybe||best())})().catch(e=>{console.warn(e);j.hurry(9e3)});
  return j.pick.then(async o=>{if(!o||j.dead)return null;try{return await openPhoto(o,j)}catch(e){if(j.dead)return null;console.warn('선명한 사진을 열지 못해 작은 사진을 씁니다',e);return openPhoto({...o,img:null,url:o.small},j)}})}
 
 /* ───────── 점수판 ───────── */

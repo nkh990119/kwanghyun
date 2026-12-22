@@ -68,7 +68,7 @@ small{font-size:.76em;margin-left:1px}
 
 <style>
 #nation{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);text-align:center;background:rgba(255,255,255,.5);color:#080d1c;font-weight:600;text-shadow:0 0 8px rgba(255,255,255,.9);padding:16px 34px 14px;border-radius:12px;animation:up .45s cubic-bezier(.2,1.4,.4,1)}
-#nation p{margin:0}#nation h2{font-size:clamp(38px,8vw,68px);color:#b80a24;font-weight:400}
+#nation p{margin:0}#nation.road h2{font-size:clamp(30px,6vw,52px);color:#0d3f91;word-break:keep-all;overflow-wrap:anywhere}#nation h2{font-size:clamp(38px,8vw,68px);color:#b80a24;font-weight:400}
 @keyframes up{from{opacity:0;translate:0 40px}}
 #fog{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 #street{position:fixed;inset:0;background:#9cc3e6}
@@ -144,7 +144,7 @@ details{font-size:15px}summary{cursor:pointer;min-height:24px;font-weight:700}de
  <fieldset class="box"><legend>플레이어 이름</legend><div id="names"></div></fieldset>
  <button class="btn" id="go">지구본 돌리러 가기</button><p id="err" role="alert"></p>
  <details class="box"><summary>출처</summary>
-  <p>위성사진 NASA Blue Marble (three-globe 수록본), 국경 Natural Earth, 도시 GeoNames (CC BY 4.0). 국경 표시는 자료를 따른 것입니다.</p><!--REAL--><p>거리 사진 Panoramax, Wikimedia Commons (사진마다 작가와 라이선스 표시), 사람 인식 YOLOX (Apache 2.0), ONNX Runtime Web. 배경음악은 이 게임을 위해 새로 만든 곡이며 악기 음원은 FluidR3 GM입니다.</p>
+  <p>위성사진 NASA Blue Marble (three-globe 수록본), 국경 Natural Earth, 도시 GeoNames (CC BY 4.0), 거리 이름 © OpenStreetMap 기여자 (ODbL). 국경 표시는 자료를 따른 것입니다.</p><!--REAL--><p>거리 사진 Panoramax, Wikimedia Commons (사진마다 작가와 라이선스 표시), 사람 인식 YOLOX (Apache 2.0), ONNX Runtime Web. 배경음악은 이 게임을 위해 새로 만든 곡이며 악기 음원은 FluidR3 GM입니다.</p>
   <label for="mode">거리 화면</label><select id="mode" style="margin-top:5px"><option value="real" selected>실제 거리 사진 (키 필요 없음)</option><option value="art">그림 거리 (인터넷 없이)</option></select><!--/REAL-->
   <p>동, 서, 남, 북을 돌리고 싶은 순서대로 누르세요(최대 10번). 길게 누를수록 많이 돕니다(최대 3초). 강도는 누를 때마다 50~100 사이에서 새로 정해지고, 1초에 강도만큼의 각도를 돕니다. 다 돌면 화면 정중앙으로 내려갑니다. 키보드 화살표와 Enter로도 됩니다. 바다에 멈추면 가장 가까운 나라로 갑니다. 그림 거리는 매번 새로 그리는 가상의 거리입니다.<!--REAL--> 실제 거리 사진은 자동으로 사람을 찾아 동그라미를 칩니다. 놓친 사람은 눌러서 더하고, 잘못 친 동그라미는 눌러서 지우세요. 360도 로드뷰를 먼저 찾고, 없으면 일반 거리 사진을 씁니다. 360도 화면은 끌어서 둘러보고, 휠이나 두 손가락으로 확대합니다.<!--/REAL--></p>
  </details>
@@ -291,7 +291,7 @@ async function spin(){if(spinning||hold||mode!=='spin'||!taps.length)return;rele
 function say(a,b){$('say').children[0].textContent=a;$('say').children[1].textContent=b||''}
 function chips(){$('chips').innerHTML=G.names.map((n,i)=>`<div class="chip${i===G.p?' on':''}">${esc(n)}<b>${sum(i)}</b></div>`).join('');const c=$('chips').children[G.p];$('chips').scrollLeft=c.offsetLeft-60}
 const sum=i=>G.score[i].reduce((a,b)=>a+(b??0),0);
-function turn(){token++;dropJob();powers=Array.from({length:MAX},()=>50+Math.floor(Math.random()*51));mode='spin';layout();spinning=false;taps=[];hold=null;pick=null;cam.z=1;cam.roll=cam.v=0;cam.lon=Math.random()*360-180;cam.lat=Math.random()*80-40;
+function turn(){token++;$('nation').classList.remove('road');dropJob();powers=Array.from({length:MAX},()=>50+Math.floor(Math.random()*51));mode='spin';layout();spinning=false;taps=[];hold=null;pick=null;cam.z=1;cam.roll=cam.v=0;cam.lon=Math.random()*360-180;cam.lat=Math.random()*80-40;
  $('board').hidden=$('street').hidden=$('nation').hidden=true;$('hud').hidden=$('pad').hidden=false;$('fog').style.opacity=0;chips();pad();say(G.names[G.p]+' 차례',`${G.r+1}번째 게임 (전체 ${cfg.rounds}게임) · 돌릴 순서를 정하세요`)}
 function nearestVertex(p){let best=9,bp,bf;const cx=Math.cos(p[1]*RAD);const f=(c,ft)=>{for(const q of c){const s1=Math.sin((q[1]-p[1])*RAD/2),s2=Math.sin((q[0]-p[0])*RAD/2),a=s1*s1+cx*Math.cos(q[1]*RAD)*s2*s2;if(a<best){best=a;bp=q;bf=ft}}};
  for(const ft of FE){const g=ft.geometry;if(!g)continue;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)f(poly[0],ft)}return[bp,bf]}
@@ -305,7 +305,16 @@ function plan(){clearTimeout(jobT);const key=taps.map(q=>q.k+q.s).join();if(job&
  const keep={lon:cam.lon,lat:cam.lat,roll:cam.roll};taps.forEach((q,i)=>roll(DIR[q.k][1],DIR[q.k][2],powers[i]*q.s));const raw=[((cam.lon+540)%360+360)%360-180,cam.lat];Object.assign(cam,keep);
  let p=raw,ft=FE.find(f=>d3.geoContains(f,p)),sea=false;if(!ft){sea=true;[p,ft]=nearestVertex(p)}
  const j=job={key,raw,p,ft,sea,dead:false,spare:null,ready:false,city:nearCity(ft.properties.a,p)};
- if(realOn)j.photo=findPhoto(ft,j.city,p,j).catch(()=>null).then(f=>{j.ready=true;return f})}
+ if(realOn)j.photo=findPhoto(ft,j.city,p,j).catch(()=>null).then(f=>{if(f&&!j.dead)roadOf(f);j.ready=true;return f})}
+// 사진 좌표의 거리 이름. 고른 사진 한 장만 묻고, 같은 곳은 다시 묻지 않는다. 안 되면 예비 서비스, 그래도 안 되면 도시 이름만 쓴다
+const roads=new Map();let asked1=0;
+function roadOf(f){if(f.road)return f.road;const key=f.at.map(v=>v.toFixed(4)).join();if(roads.has(key))return f.road=roads.get(key);
+ const uniq=a=>[...new Set(a.filter(Boolean))],[lon,lat]=f.at;
+ const osm=async()=>{const gap=asked1+1100-Date.now();asked1=Date.now()+Math.max(0,gap);if(gap>0)await wait(gap);const j=await getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=ko,en&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`),a=j.address;if(!a)throw Error('주소 없음');
+  return{name:a.road||a.pedestrian||a.square||a.footway||a.path||a.neighbourhood||a.hamlet||a.village||'',area:uniq([a.state||a.province||a.region,a.city||a.town||a.municipality||a.county||a.village,a.borough||a.city_district||a.suburb]).filter((v,i,l)=>i<2||l.length<3||v.length<14).join(' ')}};
+ const photon=async()=>{const j=await getJ(`https://photon.komoot.io/reverse?limit=5&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`),l=(j.features||[]).map(q=>q.properties||{});if(!l.length)throw Error('주소 없음');const a=l.find(q=>q.street||q.osm_key==='highway'&&q.name)||l[0];
+  return{name:a.street||(a.osm_key==='highway'?a.name:'')||a.locality||a.district||'',area:uniq([a.state,a.city||a.county,a.district]).join(' ')}};
+ const q=osm().catch(photon).catch(()=>null);roads.set(key,q);return f.road=q}
 async function touchdown(){mode='land';const k=token,{raw,p,ft,sea,city}=job,j=job;$('pad').hidden=true;
  if(Math.abs(cam.roll)>.02){const a=cam.roll;say('지구본을 바로 세우는 중');await tween(300+Math.abs(a)*220,t=>cam.roll=a*(1-ease(t)));if(k!==token)return}cam.roll=0;cam.lon=raw[0];cam.lat=raw[1];
  if(sea){say('바다에 멈췄어요!',`가장 가까운 ${ro(ft.properties.k)} 갑니다`);const a=cam.lon,b=cam.lat;let dx=((p[0]-a+540)%360+360)%360-180;await wait(700);if(k!==token)return;await tween(1100,t=>{cam.lon=a+dx*ease(t);cam.lat=lerp(b,p[1],ease(t))});cam.lon=p[0]}
@@ -313,14 +322,19 @@ async function touchdown(){mode='land';const k=token,{raw,p,ft,sea,city}=job,j=j
  if(k!==token)return;
  // 1단계: 나라가 보일 만큼 확대
  let far=0;const g=ft.geometry;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)for(let i=0;i<poly[0].length;i+=3)far=Math.max(far,Math.min(d3.geoDistance(p,poly[0][i]),1.2));
- const z1=clamp(.85/Math.sin(Math.min(far,1.2)),1.7,9);pick=ft;pickA=0;whoosh(1.4,.28);await tween(1200,t=>{cam.z=Math.exp(Math.log(z1)*ease(t));pickA=clamp(t*2-.6,0,1)});
+ let z1=clamp(.85/Math.sin(Math.min(far,1.2)),1.7,9);pick=ft;pickA=0;whoosh(1.4,.28);await tween(1200,t=>{cam.z=Math.exp(Math.log(z1)*ease(t));pickA=clamp(t*2-.6,0,1)});
  say('');$('n1').textContent=sea?'바다에서 가장 가까운 나라':'화면 정중앙에 있는 나라';$('n2').textContent=ft.properties.k;$('n3').textContent=city?`${city[0][0]} 부근`:ft.properties.e;$('nation').hidden=false;[523,659,784].forEach((f,i)=>tone(f,.4,.12,'triangle',i*.09));
  await wait(1100);if(k!==token)return;
  // 사진이 아직이면 나라 화면에서 마저 기다렸다가, 준비된 다음에 줌인한다
  if(realOn&&!j.ready){await Promise.race([j.photo,wait(j.spare?600:9000)]);if(k!==token)return}
- const found=realOn?(j.ready?j.photo:j.spare?Promise.resolve(j.spare):Promise.race([j.photo,wait(12000).then(()=>j.spare)])):null;$('nation').hidden=true;
+ const found=realOn?(j.ready?j.photo:j.spare?Promise.resolve(j.spare):Promise.race([j.photo,wait(12000).then(()=>j.spare)])):null;
+ // 거리 이름을 보여주며 사진을 찍은 실제 위치로 옮겨 간다
+ if(found){const f=await Promise.race([found,wait(200)]);if(k!==token)return;const road=f&&await Promise.race([roadOf(f),wait(1500)]);if(k!==token)return;
+  if(f){f.addr=road||null;const c=$('nation');c.hidden=true;void c.offsetWidth;$('n1').textContent=ft.properties.k+(road?.area?' '+road.area:'');$('n2').textContent=road?.name||f.place;$('n3').textContent=road?.name?'이 거리로 내려갑니다':'부근으로 내려갑니다';c.classList.add('road');c.hidden=false;[587,784].forEach((v,i)=>tone(v,.35,.11,'triangle',i*.09));
+   const a=cam.lon,b=cam.lat,dx=((f.at[0]-a+540)%360+360)%360-180,z0=cam.z;await tween(900,t=>{const e=ease(t);cam.lon=a+dx*e;cam.lat=lerp(b,f.at[1],e);cam.z=lerp(z0,Math.max(z0,Math.min(14,z0*1.6)),e)});if(k!==token)return;z1=cam.z;await wait(700);if(k!==token)return}}
+ $('nation').hidden=true;$('nation').classList.remove('road');
  // 2단계: 거리까지 확대
- whoosh(2.1,.4);await tween(1900,t=>{cam.z=z1*Math.exp(Math.log(60/z1*1.6)*ease(t)*.9);pickA=1-clamp(t*2,0,1);$('fog').style.opacity=clamp((t-.55)*2.4,0,1)});
+ whoosh(2.1,.4);await tween(1900,t=>{cam.z=z1*Math.exp(Math.log(Math.max(60/z1*1.6,4))*ease(t)*.9);pickA=1-clamp(t*2,0,1);$('fog').style.opacity=clamp((t-.55)*2.4,0,1)});
  await openStreet(ft,p,city,k,found)}
 function nearCity(a,p){const c=DATA.c[a];return c&&c.length?c.slice().sort((x,y)=>d3.geoDistance(p,[x[1],x[2]])-d3.geoDistance(p,[y[1],y[2]])):null}
 
@@ -464,7 +478,7 @@ async function tour(k){const n=people.length,f0=W<H?1.45:1.2,first=n?people[0].y
 async function openStreet(ft,p,city,k,found){
  $('hud').hidden=true;$('done').hidden=true;$('cred').hidden=true;$('gsv').hidden=true;pick=null;photo=null;let note='';const w=$('where').children;
  if(realOn){const lt=setTimeout(()=>{if(k===token)loading('실제 거리 사진을 찾는 중')},150);const f=await found;clearTimeout(lt);if(k!==token)return;loading('');if(f){photo=f;seen.add(f.id)}else note='이 근처의 거리 사진을 찾지 못해 그림 거리로 대신합니다'}
- if(photo){SW=photo.w;art=photo.c;people=photo.boxes;w[0].textContent=ft.properties.k;w[1].textContent=photo.place+' 부근 · '+(photo.pano?'360도 로드뷰':'실제 사진');
+ if(photo){SW=photo.w;art=photo.c;people=photo.boxes;w[0].textContent=ft.properties.k;w[1].textContent=(photo.addr?.name?`${photo.addr.name}, ${photo.addr.area||photo.place}`:photo.place+' 부근')+' · '+(photo.pano?'360도 로드뷰':'실제 사진');
   $('gsv').href=`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${photo.at[1]},${photo.at[0]}`;$('gsv').hidden=false;
   const c=$('cred');c.innerHTML=`사진: ${esc(photo.by)} · <a target="_blank" rel="noopener" href="${esc(photo.lurl)}">${esc(photo.lic)}</a> · <a target="_blank" rel="noopener" href="${esc(photo.page)}">${photo.src}</a>`;c.hidden=false}
  else{const hour=((new Date().getUTCHours()+new Date().getUTCMinutes()/60+p[0]/15)%24+24)%24,bm=biome(ft,p);SW=2600;
@@ -590,7 +604,7 @@ function result(){board(true);$('board').querySelector('.scr').scrollTo(0,0);con
 [523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,.15,'triangle',i*.12));
  $('ba').innerHTML='<button class="btn sub">설정 바꾸기</button><button class="btn">같은 멤버로 한 번 더</button>';$('ba').children[0].onclick=quit;$('ba').children[1].onclick=begin}
 function begin(){G={p:0,r:0,names:Array.from({length:cfg.players},(_,i)=>(cfg.names[i]||'').trim()||`플레이어 ${i+1}`),score:Array.from({length:cfg.players},()=>Array(cfg.rounds).fill(null))};$('setup').hidden=true;turn()}
-function quit(){token++;dropJob();stopAuto();loading('');photo=null;mode='idle';G=null;pick=null;cam.z=1;cam.lat=25;cam.roll=cam.v=0;spinning=false;layout();$('fog').style.opacity=0;for(const i of['hud','street','board','nation','pen'])$(i).setAttribute('hidden','');$('setup').hidden=false}
+function quit(){token++;$('nation').classList.remove('road');dropJob();stopAuto();loading('');photo=null;mode='idle';G=null;pick=null;cam.z=1;cam.lat=25;cam.roll=cam.v=0;spinning=false;layout();$('fog').style.opacity=0;for(const i of['hud','street','board','nation','pen'])$(i).setAttribute('hidden','');$('setup').hidden=false}
 $('quit').onclick=quit;
 document.querySelector('form').onsubmit=e=>{e.preventDefault();audio();$('err').textContent='';realOn=$('mode')?.value==='real';if(realOn&&!navigator.onLine){$('err').textContent='인터넷에 연결하거나 그림 거리를 고르세요.';return}if(realOn)detector();begin()};
 

@@ -242,7 +242,7 @@ const FX=(()=>{const c=$('fx'),x=c.getContext('2d'),P=[],R=[],calm=matchMedia('(
   release(k,g){const[X,Y]=mid($(k)),a={n:-Math.PI/2,s:Math.PI/2,e:0,w:Math.PI}[k];burst(X,Y,12+g*38,COL[k],{a,sp:.75,v:260+g*620,r:3+g*5,kind:'paper',g:420,life:1.1,drag:.96});ring(X,Y,60+g*110,COL[k][0])},
   warp(v,X=CX,Y=CY){warp=calm?0:v;warpIn={x:X,y:Y};if(v>.01)go()},
   quake(v){if(!calm){quake=v;go()}},
-  hit(X,Y,big=1){burst(X,Y,30*big,['#fff','#ffd23e','#9fd0ff','#ff8a9a'],{v:520*big,r:5,life:1});ring(X,Y,150*big,'#fff');ring(X,Y,240*big,'#ffd23e',{wait:.1,w:4});this.quake(7*big)},
+  hit(X,Y,big=1,shake=true){burst(X,Y,30*big,['#fff','#ffd23e','#9fd0ff','#ff8a9a'],{v:520*big,r:5,life:1});ring(X,Y,150*big,'#fff');ring(X,Y,240*big,'#ffd23e',{wait:.1,w:4});if(shake)this.quake(7*big)},
   found(X,Y,q){burst(X,Y,16,['#ffd23e','#fff','#ff5468'],{v:240+q*2,r:4.5,life:.7});ring(X,Y,q*1.7+26,'#ffd23e',{r0:q*.8,w:5,life:.5})},
   party(n=150){for(let i=0;i<n;i++)add({x:rnd(0,w),y:rnd(-h*.6,-10),vx:rnd(-60,60),vy:rnd(120,320),r:rnd(4,8),c:pick(FEST),life:rnd(2.4,4.4),g:70,drag:.995,kind:'paper'});for(let i=0;i<5;i++)setTimeout(()=>{const X=rnd(w*.15,w*.85),Y=rnd(h*.12,h*.45);burst(X,Y,46,[pick(FEST),'#fff','#ffd23e'],{v:460,r:4,g:160,life:1.3});ring(X,Y,110,pick(FEST))},i*380);go()},
   dust(){if(P.length<60){add({x:rnd(0,w),y:rnd(0,h),vx:rnd(-14,14),vy:rnd(-22,-6),r:rnd(.8,2.2),c:pick(['#fff','#a9ccff','#ffe08a']),life:rnd(1.6,3.4),drag:1,kind:Math.random()<.25?'star':'dot'});go()}},
@@ -253,8 +253,8 @@ const FX=(()=>{const c=$('fx'),x=c.getContext('2d'),P=[],R=[],calm=matchMedia('(
 const topo=DATA.w,FE=topojson.feature(topo,topo.objects.countries).features;
 const cam={lon:127,lat:25,roll:0,z:1,v:0,P:1e4};
 // 렌즈: P는 지구 중심에서 카메라까지의 거리(지구 반지름=1). FAR면 멀리서 본 보통 지구, 1에 가까울수록 화각이 넓은 어안렌즈. z는 언제나 화면 가운데의 배율이다
-const FAR=1e4,rimOf=P=>P>=300?1:Math.asin(1/P)*(P-1);
-function lens(q){if(q>=.995)return FAR;let a=1.06,b=300;q=Math.max(q,rimOf(a));for(let i=0;i<30;i++){const m=Math.sqrt((a-1)*(b-1))+1;rimOf(m)<q?a=m:b=m}return a}
+const FAR=1e4,rimOf=P=>P>=5000?1:Math.asin(1/P)*(P-1);
+function lens(q){if(q>=.9998)return FAR;let a=1.06,b=5000;q=Math.max(q,rimOf(a));for(let i=0;i<30;i++){const m=Math.sqrt((a-1)*(b-1))+1;rimOf(m)<q?a=m:b=m}return a}
 const fishRaw=P=>{const f=(x,y)=>{const cy=Math.cos(y),c=cy*Math.cos(x),X=cy*Math.sin(x),Y=Math.sin(y),q=Math.hypot(X,Y),k=q<1e-6?1:Math.atan2(q,P-c)*(P-1)/q;return[X*k,Y*k]};return f};
 const cv=$('gl'),ov=$('ov'),ox=ov.getContext('2d');let W,H,DPR,CX,CY,R0,mode='idle',pick=null,pickA=0;
 const gl=cv.getContext('webgl2',{antialias:false,preserveDrawingBuffer:false});let U,ready=false;
@@ -296,7 +296,7 @@ void main(){vec2 p=(gl_FragCoord.xy-c)/R;float r0=length(p),rim=P>0.?asin(1./P)*
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);ready=true};im.src=EARTH;
 }
 const land=gl?null:{type:'FeatureCollection',features:FE};
-function drawGlobe(){const R=R0*cam.z,far=cam.P>=300,rim=rimOf(cam.P),proj=far?flat:d3.geoProjection(fishRaw(cam.P)).precision(.3).clipAngle(Math.acos(1/cam.P)/RAD-.01);
+function drawGlobe(){const R=R0*cam.z,far=cam.P>=5000,rim=rimOf(cam.P),proj=far?flat:d3.geoProjection(fishRaw(cam.P)).precision(.3).clipAngle(Math.acos(1/cam.P)/RAD-.01);
  if(gl&&ready){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.c,CX*DPR,(H-CY)*DPR);gl.uniform1f(U.R,R*DPR);gl.uniform1f(U.P,far?0:cam.P);gl.uniform1f(U.px,DPR);gl.uniform3f(U.ll,cam.lon*RAD,cam.lat*RAD,cam.roll);gl.drawArrays(gl.TRIANGLES,0,3)}
  ox.setTransform(DPR,0,0,DPR,0,0);ox.clearRect(0,0,W,H);
  proj.scale(R).translate([CX,CY]).rotate([-cam.lon,-cam.lat,cam.roll/RAD]).clipExtent([[-50,-50],[W+50,H+50]]);const path=d3.geoPath(proj,ox);
@@ -376,8 +376,8 @@ function roadOf(f){if(f.road)return f.road;const key=f.at.map(v=>v.toFixed(4)).j
  const photon=async()=>{const j=await getJ(`https://photon.komoot.io/reverse?limit=5&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`),l=(j.features||[]).map(q=>q.properties||{});if(!l.length)throw Error('주소 없음');const a=l.find(q=>q.street||q.osm_key==='highway'&&q.name)||l[0];
   return{name:a.street||(a.osm_key==='highway'?a.name:'')||a.locality||a.district||'',area:uniq([a.state,a.city||a.county,a.district]).join(' ')}};
  const q=osm().catch(photon).catch(()=>null);roads.set(key,q);return f.road=q}
-// 확대 공통 연출: 먼저 살짝 뒤로 물러났다가(값이 음수) 빠르게 들어가고, 그동안 속도선이 뻗는다
-const rush=(ms,fn,power=1,X=CX,Y=CY)=>tween(ms,t=>{const a=.2,q=t<a?-.09*Math.sin(t/a*Math.PI):1-(1-(t-a)/(1-a))**3.4;fn(q,t);FX.warp(t<a?0:power*Math.sin(Math.min(1,(t-a)/(1-a))*Math.PI)**.8,X,Y);if(t>=1)FX.warp(0)});
+// 확대 공통 연출: 부드럽게 출발해 한 방향으로만 들어가고, 그동안 속도선이 뻗는다
+const rush=(ms,fn,power=1,X=CX,Y=CY)=>tween(ms,t=>{const q=1-(1-t**1.6)**3;fn(q,t);FX.warp(power*Math.sin(t*Math.PI)**.8,X,Y);if(t>=1)FX.warp(0)});
 
 /* ── 동네 지도 (OpenStreetMap) ── 지금 보여줄 곳의 화면만큼만 받는다 */
 let area=null;
@@ -391,12 +391,12 @@ function openMap(at){hideMap();const[lon,lat]=at,m=$('map'),box=m.querySelector(
  // 바깥 지도는 가려진 뒤에 감춘다
  const a=area={at,ok:false,view(L,X=W/2,Y=H/2){box.style.left=X+'px';box.style.top=Y+'px';for(const q of layers){q.el.style.transform=`scale(${2**(L-q.z)})`;q.el.style.opacity=clamp((L-q.from)*2.2,0,1);q.el.style.display=L<q.from-.1||L>q.z+5.6?'none':''}}};
  let got=0;need.forEach(q=>q.then(v=>got+=v));a.ready=Promise.race([Promise.all(need),wait(7000)]).then(()=>{if(area===a)late.forEach(f=>f());return a.ok=got>need.length*.7});return a}
-async function touchdown(){mode='land';const k=token,{ft,sea,at}=job,j=job;$('pad').hidden=true;say('');FX.hit(CX,CY,.7);
+async function touchdown(){mode='land';const k=token,{ft,sea,at}=job,j=job;$('pad').hidden=true;say('');FX.hit(CX,CY,.7,false);
  // 1단계: 나라가 보일 만큼 확대
  let far=0;const g=ft.geometry;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)for(let i=0;i<poly[0].length;i+=3)far=Math.max(far,Math.min(d3.geoDistance(at,poly[0][i]),1.2));
  const spot=realOn?await j.pick:null,map=spot&&openMap(spot.at);let addr=null;const found=realOn?j.photo.then(f=>{if(f)f.addr=addr;return f}):null;if(k!==token)return;
- const z1=clamp(.85/Math.sin(Math.min(far,1.2)),1.7,9),near=nearCity(ft.properties.a,at);pick=ft;pickA=0;whoosh(1.4,.28);// 어안렌즈: 화각을 넓혀 지구를 둥글게 부풀린 다음, 화각을 좁히며 나라로 파고든다. 가운데(z)가 먼저 커지고 가장자리(rim)는 늦게 따라온다
- const wide=.3+.22*clamp(1-Math.log(z1)/1.4,0,1);await tween(1900,t=>{const a=clamp(t/.86,0,1),z=Math.exp(Math.log(z1)*(1-(1-a)**2.6)),rim=(1-wide*Math.sin(Math.min(1,t/.5)*Math.PI))*Math.exp(Math.log(z1)*ease(t)**1.5);cam.z=z;cam.P=lens(rim/z);pickA=clamp(t*2-.7,0,1);FX.warp(.7*Math.sin(t*Math.PI)**1.5);if(t>=1){FX.warp(0);cam.P=FAR}});if(k!==token)return;FX.hit(CX,CY,1);
+ const z1=clamp(.85/Math.sin(Math.min(far,1.2)),1.7,9),near=nearCity(ft.properties.a,at);pick=ft;pickA=0;whoosh(1.4,.28);// 어안렌즈: 가운데(z)가 먼저 커지고 가장자리(rim)는 늦게 따라온다. 둘 다 커지기만 해서 출렁이지 않는다
+ await tween(1900,t=>{const a=t*t*t*(t*(6*t-15)+10),z=Math.exp(Math.log(z1)*(1-(1-a)**1.9)),rim=Math.exp(Math.log(z1)*a**1.5);cam.z=z;cam.P=lens(rim/z);pickA=clamp(t*2-.7,0,1);FX.warp(.7*Math.sin(t*Math.PI)**1.5);if(t>=1){FX.warp(0);cam.P=FAR}});if(k!==token)return;FX.hit(CX,CY,1,false);
  $('n1').textContent=sea?'바다에서 가장 가까운 나라':'도착한 나라';$('n2').textContent=ft.properties.k;$('n3').textContent=near?`${near[0][0]} 부근`:ft.properties.e;$('nation').hidden=false;[523,659,784].forEach((f,i)=>tone(f,.4,.12,'triangle',i*.09));
  await wait(1100);if(k!==token)return;let shown=false;
  if(spot){const f=spot,road=await Promise.race([roadOf(f),wait(1500)]);if(k!==token)return;
@@ -405,7 +405,7 @@ async function touchdown(){mode='land';const k=token,{ft,sea,at}=job,j=job;$('pa
    const go=toward(pose(),pose({lon:f.at[0],lat:f.at[1],roll:0})),from=pose();
    if(ok){shown=true;const M=$('map'),L0=globeL(z1,f.at[1]);M.style.opacity=1;M.hidden=false;map.view(0);M.classList.add('fly');whoosh(2.7,.42);
     // 2단계: 지구본에서 동네까지 한 번에 파고든다. 배율이 일정하게 커지다가 끝에서 부드럽게 멈춘다
-    await tween(2700,t=>{const q=t<.14?-.035*Math.sin(t/.14*Math.PI):1-(1-(t-.14)/.86)**2.3*(1+1.3*(t-.14)/.86),L=lerp(L0,TOWN,q),c=clamp((L-L0)/3,0,1);cam.z=Math.min(z1*2**(L-L0),1500);cam.P=lens(1-.62*Math.sin(clamp((L-L0)/Math.max(.1,7.3-L0),0,1)*Math.PI)*clamp((7-L0)/2,0,1));pickA=1-clamp((L-L0)*.7,0,1);go.go(from,ease(clamp(t*2.4,0,1)));const e=ease(clamp((L-7.4)/3.5,0,1));map.view(L,lerp(CX,W/2,e),lerp(CY,H/2,e));M.classList.toggle('fly',L<8.2);FX.warp(t<.14?0:Math.sin(Math.min(1,(t-.14)/.8)*Math.PI)**.8,lerp(CX,W/2,e),lerp(CY,H/2,e));if(t>=1)FX.warp(0)});if(k!==token)return;
+    await tween(2700,t=>{const u=t**1.5,q=1-(1-u)**2.3*(1+1.3*u),L=lerp(L0,TOWN,q),c=clamp((L-L0)/3,0,1);cam.z=Math.min(z1*2**(L-L0),1500);pickA=1-clamp((L-L0)*.7,0,1);go.go(from,ease(clamp(t*2.4,0,1)));const e=ease(clamp((L-7.4)/3.5,0,1));map.view(L,lerp(CX,W/2,e),lerp(CY,H/2,e));M.classList.toggle('fly',L<8.2);FX.warp(Math.sin(Math.min(1,t/.94)*Math.PI)**.8,lerp(CX,W/2,e),lerp(CY,H/2,e));if(t>=1)FX.warp(0)});if(k!==token)return;
     const pin=M.querySelector('.pin');void pin.getBoundingClientRect();pin.classList.add('drop');setTimeout(()=>{if(k===token){FX.hit(W/2,H/2,.8);tone(196,.25,.2,'triangle')}},330);await wait(1250);if(k!==token)return;$('nation').hidden=true;
     whoosh(2,.42);await rush(1700,(q,t)=>{map.view(lerp(TOWN,ROAD,q));$('fog').style.opacity=clamp((t-.72)*4,0,1)},1,W/2,H/2);if(k!==token)return}else{await tween(700,t=>go.go(from,ease(t)));if(k!==token)return}}}
  $('nation').hidden=true;$('nation').classList.remove('road');

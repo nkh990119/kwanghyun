@@ -372,7 +372,11 @@ function lens(q){if(q>=.9998)return FAR;let a=1.06,b=5000;q=Math.max(q,rimOf(a))
 const fishRaw=P=>{const f=(x,y)=>{const cy=Math.cos(y),c=cy*Math.cos(x),X=cy*Math.sin(x),Y=Math.sin(y),q=Math.hypot(X,Y),k=q<1e-6?1:Math.atan2(q,P-c)*(P-1)/q;return[X*k,Y*k]};return f};
 const cv=$('gl'),ov=$('ov'),ox=ov.getContext('2d');let W,H,DPR,CX,CY,R0,mode='idle',pick=null,pickA=0;
 const gl=cv.getContext('webgl2',{antialias:false,preserveDrawingBuffer:false});let U,ready=false;
-const merc=d3.geoMercator().precision(.3),mesh=topojson.mesh(topo,topo.objects.countries); // 평면 지도용 투영과 국경선
+const merc=d3.geoMercator().precision(.3); // 평면 지도용 투영
+// 나라 윤곽을 평면 좌표로 한 번만 만들어 두고, 그릴 때는 화면에 걸리는 나라만 배율을 맞춰 찍는다
+const unit=d3.geoMercator().scale(100).translate([0,0]).precision(.05),WRAP=100*TAU;let shapes=null;
+const shapeList=()=>shapes??=FE.filter(f=>f.geometry).map(f=>{const g=d3.geoPath(unit),b=g.bounds(f);return{f,b,d:new Path2D(g(f)||'')}});
+function flatMap(R,cp,fn){const k=R*cp/100,[ux,uy]=unit([((cam.lon+540)%360+360)%360-180,cam.lat]);for(const m of[-WRAP,0,WRAP]){const x0=CX-k*(ux-m),y0=CY-k*uy;let set=false;for(const q of shapeList()){const[[a,b],[c,d]]=q.b;if(x0+k*c<0||x0+k*a>W||y0+k*d<0||y0+k*b>H)continue;if(!set){ox.setTransform(DPR*k,0,0,DPR*k,DPR*x0,DPR*y0);set=true}fn(q,k)}}ox.setTransform(DPR,0,0,DPR,0,0)}
 // 평면 지도에 적을 나라 이름: 가장 넓은 땅덩어리의 가운데
 let names=null;const nameList=()=>names??=FE.filter(f=>f.geometry).map(f=>{const g=f.geometry,ps=g.type==='Polygon'?[g.coordinates]:g.coordinates;let b=null,m=0;for(const c of ps){const q={type:'Polygon',coordinates:c},a=d3.geoArea(q);if(a>m){m=a;b=q}}return{k:f.properties.k,f,a:Math.sqrt(m),at:b?d3.geoCentroid(b):[0,0]}});
 const flat=d3.geoOrthographic().precision(.3).clipAngle(90);
@@ -419,8 +423,9 @@ function drawGlobe(){const R=R0*cam.z,far=cam.P>=5000,rim=rimOf(cam.P),plane=cam
  ox.setTransform(DPR,0,0,DPR,0,0);ox.clearRect(0,0,W,H);
  (plane?proj.scale(R*cp).center([0,cam.lat]).translate([CX,CY]).rotate([-cam.lon,0]):proj.scale(R).translate([CX,CY]).rotate([-cam.lon,-cam.lat,cam.roll/RAD])).clipExtent([[-50,-50],[W+50,H+50]]);const path=d3.geoPath(proj,ox);
  if(!gl){ox.beginPath();ox.arc(CX,CY,R*rim,0,TAU);ox.fillStyle='#134a8e';ox.fill();ox.beginPath();path(land);ox.fillStyle='#5d8a4a';ox.fill();ox.strokeStyle='#ffffff80';ox.stroke()}
- if(plane&&gl){ox.globalAlpha=clamp(pickA*1.4,0,1);ox.beginPath();path(mesh);ox.lineWidth=1.4;ox.lineJoin='round';ox.strokeStyle='rgba(255,255,255,.75)';ox.stroke()}
- if(pick&&(!gl||plane||!cam.F)){ox.beginPath();path(pick);ox.globalAlpha=pickA;ox.fillStyle='rgba(255,160,30,.3)';ox.fill();ox.lineWidth=2.5;ox.lineJoin='round';ox.strokeStyle='#fff';ox.stroke();ox.globalAlpha=1}
+ if(plane&&gl){ox.globalAlpha=clamp(pickA*1.4,0,1);ox.lineJoin='round';ox.strokeStyle='rgba(255,255,255,.62)';flatMap(R,cp,(q,k)=>{ox.lineWidth=1.1/k;ox.stroke(q.d)});ox.globalAlpha=1}
+ if(pick&&plane&&gl){ox.globalAlpha=pickA;ox.fillStyle='rgba(255,160,30,.3)';ox.strokeStyle='#fff';flatMap(R,cp,(q,k)=>{if(q.f!==pick)return;ox.fill(q.d);ox.lineWidth=2.5/k;ox.stroke(q.d)});ox.globalAlpha=1}
+ else if(pick&&(!gl||!cam.F)){ox.beginPath();path(pick);ox.globalAlpha=pickA;ox.fillStyle='rgba(255,160,30,.3)';ox.fill();ox.lineWidth=2.5;ox.lineJoin='round';ox.strokeStyle='#fff';ox.stroke();ox.globalAlpha=1}
  if(plane&&pickA>.02){ox.globalAlpha=pickA;ox.textAlign='center';ox.textBaseline='middle';ox.lineJoin='round';for(const n of nameList()){const w=n.a*R;if(n.f===pick||w<46)continue;const q=proj(n.at);if(!q||q[0]<-80||q[0]>W+80||q[1]<60||q[1]>H+20)continue;const z=clamp(w*.13,12,24);ox.font=`600 ${z}px sans-serif`;if(ox.measureText(n.k).width>w*1.5)continue;ox.lineWidth=3.5;ox.strokeStyle='rgba(8,18,40,.75)';ox.strokeText(n.k,q[0],q[1]);ox.fillStyle='#fff';ox.fillText(n.k,q[0],q[1])}ox.globalAlpha=1}
  if(mode!=='idle'){ // 화면 정중앙 조준점
   const now=performance.now()/1000,arc=(q,a,b)=>{ox.moveTo(CX+Math.cos(a)*q,CY+Math.sin(a)*q);ox.arc(CX,CY,q,a,b)};
@@ -852,6 +857,7 @@ function loop(n){const dt=Math.min(.05,(n-lt)/1000);lt=n;
  if(mode==='idle'){cam.lon=(cam.lon-dt*7+540)%360-180}
  if(mode==='idle'||mode==='spin'||mode==='land')drawGlobe();requestAnimationFrame(loop)}
 addEventListener('resize',()=>{size();if(art)drawStreet()});size();requestAnimationFrame(loop);
+setTimeout(()=>{shapeList();nameList()},700);
 setTimeout(()=>{if($('mode')?.value==='real'&&navigator.onLine&&!navigator.connection?.saveData)detector()},1200);
 }
 </script></body></html>

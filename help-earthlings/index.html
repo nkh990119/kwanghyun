@@ -251,13 +251,16 @@ const FX=(()=>{const c=$('fx'),x=c.getContext('2d'),P=[],R=[],calm=matchMedia('(
 
 /* ───────── 지구본 ───────── */
 const topo=DATA.w,FE=topojson.feature(topo,topo.objects.countries).features;
-const cam={lon:127,lat:25,roll:0,z:1,v:0,P:1e4};
+const cam={lon:127,lat:25,roll:0,z:1,v:0,P:1e4,F:0}; // F: 0은 둥근 지구, 1은 평면 지도(동네 지도와 같은 메르카토르)
 // 렌즈: P는 지구 중심에서 카메라까지의 거리(지구 반지름=1). FAR면 멀리서 본 보통 지구, 1에 가까울수록 화각이 넓은 어안렌즈. z는 언제나 화면 가운데의 배율이다
 const FAR=1e4,rimOf=P=>P>=5000?1:Math.asin(1/P)*(P-1);
 function lens(q){if(q>=.9998)return FAR;let a=1.06,b=5000;q=Math.max(q,rimOf(a));for(let i=0;i<30;i++){const m=Math.sqrt((a-1)*(b-1))+1;rimOf(m)<q?a=m:b=m}return a}
 const fishRaw=P=>{const f=(x,y)=>{const cy=Math.cos(y),c=cy*Math.cos(x),X=cy*Math.sin(x),Y=Math.sin(y),q=Math.hypot(X,Y),k=q<1e-6?1:Math.atan2(q,P-c)*(P-1)/q;return[X*k,Y*k]};return f};
 const cv=$('gl'),ov=$('ov'),ox=ov.getContext('2d');let W,H,DPR,CX,CY,R0,mode='idle',pick=null,pickA=0;
 const gl=cv.getContext('webgl2',{antialias:false,preserveDrawingBuffer:false});let U,ready=false;
+const merc=d3.geoMercator().precision(.3),mesh=topojson.mesh(topo,topo.objects.countries); // 평면 지도용 투영과 국경선
+// 평면 지도에 적을 나라 이름: 가장 넓은 땅덩어리의 가운데
+let names=null;const nameList=()=>names??=FE.filter(f=>f.geometry).map(f=>{const g=f.geometry,ps=g.type==='Polygon'?[g.coordinates]:g.coordinates;let b=null,m=0;for(const c of ps){const q={type:'Polygon',coordinates:c},a=d3.geoArea(q);if(a>m){m=a;b=q}}return{k:f.properties.k,f,a:Math.sqrt(m),at:b?d3.geoCentroid(b):[0,0]}});
 const flat=d3.geoOrthographic().precision(.3).clipAngle(90);
 function size(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);for(const c of[cv,ov]){c.width=W*DPR;c.height=H*DPR}layout();sizeStreet()}
 function layout(){const wide=(mode==='idle'?W>=900:W>=1100)||H<=560;if(mode==='idle'){if(wide){CX=W*.7;CY=H*.5;R0=Math.min(W*.27,H*.44)}else{CX=W/2;CY=H*.66;R0=Math.min(W*.46,H*.3)}}
@@ -267,27 +270,28 @@ if(gl){
  const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,`#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0,1);}`));
  gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`#version 300 es
-precision highp float;uniform vec2 c;uniform float R,px,P;uniform vec3 ll;uniform sampler2D t;out vec4 o;
+precision highp float;uniform vec2 c;uniform float R,px,P,F;uniform vec3 ll;uniform sampler2D t;out vec4 o;
+float as(float x){return x<.25?x+x*x*x*(1./6.+x*x*.075):asin(min(x,1.));}
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-void main(){vec2 p=(gl_FragCoord.xy-c)/R;float r0=length(p),rim=P>0.?asin(1./P)*(P-1.):1.,d=r0/rim;vec3 L=normalize(vec3(-.55,.5,.75));
+void main(){vec2 p=(gl_FragCoord.xy-c)/R;float r0=length(p),k=max(1.-F,.0004),K=1./k,alt=P-1.,rim=P>0.?alt*as(K/(K+alt)):K,d=r0/rim,M=smoothstep(.6,1.,F);vec3 L=normalize(vec3(-.55,.5,.75));
  vec2 g=gl_FragCoord.xy/px/22.;vec2 id=floor(g);float s=h(id);vec2 q=fract(g)-vec2(.2)-.6*vec2(h(id+7.),h(id+3.));
  vec3 bg=vec3(.012,.018,.04)+vec3(.012,.02,.05)*(1.-gl_FragCoord.y/(c.y*2.));
  if(s>.72)bg+=vec3(.85,.92,1.)*smoothstep(.09,.0,length(q))*(s-.7)*3.;
  float halo=exp(-max(d-1.,0.)*11.)*(.45+.55*clamp(dot(normalize(vec3(p/rim,.35)),L),0.,1.));
  bg+=vec3(.16,.42,.95)*halo*.75;
- float aa=1.5/(R*rim);if(d<1.+aa){float dd=min(d,.99999);if(P>0.){float th=dd*rim/(P-1.);dd=min(sin(asin(min(P*sin(th),1.))-th),.99999);}vec2 e=p*(dd/max(r0,1e-5));float z=sqrt(max(0.,1.-dot(e,e)));float cr=cos(ll.z),sr=sin(ll.z);vec2 g2=vec2(e.x*cr+e.y*sr,e.y*cr-e.x*sr);
-  float sl=sin(ll.y),cl=cos(ll.y);float lat=asin(clamp(g2.y*cl+z*sl,-1.,1.));float lon=ll.x+atan(g2.x,z*cl-g2.y*sl);
-  float lod=max(0.,log2(4096./(6.2832*R))-.4*z+ .4*(1.-z));
+ float aa=1.5/(R*rim);if(d<1.+aa){float dd=min(d,.99999);float t2=0.,al;if(P>0.){t2=dd*rim/alt;al=as((K+alt)/K*sin(t2))-t2;}else al=as(dd);float arc=min(al*K,3.14159);vec2 dir=p/max(r0,1e-5),e=dir*sin(arc),en=dir*sin(al);float z=cos(arc),zn=cos(al);float cr=cos(ll.z),sr=sin(ll.z);vec2 g2=vec2(e.x*cr+e.y*sr,e.y*cr-e.x*sr);
+  float sl=sin(ll.y),cl=cos(ll.y);float lat=asin(clamp(g2.y*cl+z*sl,-1.,1.));float dl=atan(g2.x,z*cl-g2.y*sl);if(F>0.){float my=log(tan(.78539816+ll.y*.5))+p.y/cl;dl=mix(dl,p.x/cl,M);lat=mix(lat,2.*atan(exp(clamp(my,-6.,6.)))-1.5707963,M);}float lon=ll.x+dl;
+  float lod=max(0.,log2(4096./(6.2832*R))+(-.4*zn+.4*(1.-zn))*(1.-F));
   vec3 k=textureLod(t,vec2(lon/6.2831853+.5,.5-lat/3.14159265),lod).rgb;
-  vec3 n=vec3(e,z);float df=clamp(dot(n,L)*1.15+.28,0.,1.35);
+  vec3 n=vec3(en,zn);float df=mix(clamp(dot(n,L)*1.15+.28,0.,1.35),.9,F);
   float sea=smoothstep(.02,.12,k.b-k.r);k=pow(k,vec3(.86))*1.25;
-  vec3 hv=normalize(L+vec3(0,0,1));float sp=pow(max(dot(n,hv),0.),42.)*sea*.42;
-  float zoomed=smoothstep(R,R,0.);float fr=pow(1.-z,2.6);
+  vec3 hv=normalize(L+vec3(0,0,1));float sp=pow(max(dot(n,hv),0.),42.)*sea*.42*(1.-F);
+  float zoomed=smoothstep(R,R,0.);float fr=pow(1.-zn,2.6)*(1.-F);
   vec3 col=k*mix(.16,1.,df)+sp*vec3(1.,.95,.85)+vec3(.2,.5,1.)*fr*(.25+.75*df);
-  bg=mix(bg,col,smoothstep(1.+aa,1.-aa,d));}
+  bg=mix(bg,col,smoothstep(1.+aa,1.-aa,d)*max(1.-smoothstep(3.05,3.14,al*K),M));}
  o=vec4(bg,1);}`));
  gl.linkProgram(p);gl.useProgram(p);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const a=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
- U={};for(const n of['c','R','ll','px','P'])U[n]=gl.getUniformLocation(p,n);
+ U={};for(const n of['c','R','ll','px','P','F'])U[n]=gl.getUniformLocation(p,n);
  const im=new Image();im.onload=()=>{ // 위성사진 위에 국경선을 미리 그려 한 장의 텍스처로 만든다
   const c=document.createElement('canvas');c.width=4096;c.height=2048;const x=c.getContext('2d');x.drawImage(im,0,0,4096,2048);
   const e=d3.geoPath(d3.geoEquirectangular().scale(4096/TAU).translate([2048,1024]).precision(0),x);
@@ -296,12 +300,14 @@ void main(){vec2 p=(gl_FragCoord.xy-c)/R;float r0=length(p),rim=P>0.?asin(1./P)*
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);ready=true};im.src=EARTH;
 }
 const land=gl?null:{type:'FeatureCollection',features:FE};
-function drawGlobe(){const R=R0*cam.z,far=cam.P>=5000,rim=rimOf(cam.P),proj=far?flat:d3.geoProjection(fishRaw(cam.P)).precision(.3).clipAngle(Math.acos(1/cam.P)/RAD-.01);
- if(gl&&ready){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.c,CX*DPR,(H-CY)*DPR);gl.uniform1f(U.R,R*DPR);gl.uniform1f(U.P,far?0:cam.P);gl.uniform1f(U.px,DPR);gl.uniform3f(U.ll,cam.lon*RAD,cam.lat*RAD,cam.roll);gl.drawArrays(gl.TRIANGLES,0,3)}
+function drawGlobe(){const R=R0*cam.z,far=cam.P>=5000,rim=rimOf(cam.P),plane=cam.F>=(gl?1:.5),cp=Math.cos(cam.lat*RAD),proj=plane?merc:far?flat:d3.geoProjection(fishRaw(cam.P)).precision(.3).clipAngle(Math.acos(1/cam.P)/RAD-.01);
+ if(gl&&ready){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.c,CX*DPR,(H-CY)*DPR);gl.uniform1f(U.R,R*DPR);gl.uniform1f(U.P,far?0:cam.P);gl.uniform1f(U.F,cam.F);gl.uniform1f(U.px,DPR);gl.uniform3f(U.ll,cam.lon*RAD,cam.lat*RAD,cam.roll);gl.drawArrays(gl.TRIANGLES,0,3)}
  ox.setTransform(DPR,0,0,DPR,0,0);ox.clearRect(0,0,W,H);
- proj.scale(R).translate([CX,CY]).rotate([-cam.lon,-cam.lat,cam.roll/RAD]).clipExtent([[-50,-50],[W+50,H+50]]);const path=d3.geoPath(proj,ox);
+ (plane?proj.scale(R*cp).center([0,cam.lat]).translate([CX,CY]).rotate([-cam.lon,0]):proj.scale(R).translate([CX,CY]).rotate([-cam.lon,-cam.lat,cam.roll/RAD])).clipExtent([[-50,-50],[W+50,H+50]]);const path=d3.geoPath(proj,ox);
  if(!gl){ox.beginPath();ox.arc(CX,CY,R*rim,0,TAU);ox.fillStyle='#134a8e';ox.fill();ox.beginPath();path(land);ox.fillStyle='#5d8a4a';ox.fill();ox.strokeStyle='#ffffff80';ox.stroke()}
- if(pick){ox.beginPath();path(pick);ox.globalAlpha=pickA;ox.fillStyle='rgba(224,33,58,.34)';ox.fill();ox.lineWidth=2.5;ox.lineJoin='round';ox.strokeStyle='#fff';ox.stroke();ox.globalAlpha=1}
+ if(plane&&gl){ox.globalAlpha=clamp(pickA*1.4,0,1);ox.beginPath();path(mesh);ox.lineWidth=1.4;ox.lineJoin='round';ox.strokeStyle='rgba(255,255,255,.75)';ox.stroke()}
+ if(pick&&(!gl||plane||!cam.F)){ox.beginPath();path(pick);ox.globalAlpha=pickA;ox.fillStyle='rgba(224,33,58,.34)';ox.fill();ox.lineWidth=2.5;ox.lineJoin='round';ox.strokeStyle='#fff';ox.stroke();ox.globalAlpha=1}
+ if(plane&&pickA>.02){ox.globalAlpha=pickA;ox.textAlign='center';ox.textBaseline='middle';ox.lineJoin='round';for(const n of nameList()){const w=n.a*R;if(n.f===pick||w<46)continue;const q=proj(n.at);if(!q||q[0]<-80||q[0]>W+80||q[1]<60||q[1]>H+20)continue;const z=clamp(w*.13,12,24);ox.font=`600 ${z}px sans-serif`;if(ox.measureText(n.k).width>w*1.5)continue;ox.lineWidth=3.5;ox.strokeStyle='rgba(8,18,40,.75)';ox.strokeText(n.k,q[0],q[1]);ox.fillStyle='#fff';ox.fillText(n.k,q[0],q[1])}ox.globalAlpha=1}
  if(mode!=='idle'){ // 화면 정중앙 조준점
   ox.lineWidth=2.5;ox.strokeStyle='#fff';ox.shadowColor='#000';ox.shadowBlur=5;ox.beginPath();ox.arc(CX,CY,13,0,TAU);for(let i=0;i<4;i++){const a=i*Math.PI/2;ox.moveTo(CX+Math.cos(a)*9,CY+Math.sin(a)*9);ox.lineTo(CX+Math.cos(a)*22,CY+Math.sin(a)*22)}ox.stroke();ox.shadowBlur=0;ox.fillStyle='#e0213a';ox.beginPath();ox.arc(CX,CY,4,0,TAU);ox.fill()}}
 
@@ -345,14 +351,14 @@ async function spin(){if(spinning||hold||mode!=='spin'||!taps.length)return;rele
  const end=pose({lon:j.raw[0],lat:j.raw[1],roll:j.roll});let goal=null;const aim=()=>{if(!goal&&j.at)goal=toward(end,pose({lon:j.at[0],lat:j.at[1],roll:0}));return goal};
  for(let i=0;i<total;i++){const{k:d,s:sec}=taps[i],[name,dx,dy]=DIR[d],ms=(300+sec*850)*fast,last=i===total-1;pad(i);say(`${name}! ${sec.toFixed(2)}바퀴`,`${total}번 중 ${i+1}번째`);whoosh(ms/1000*1.25,.36,dx);
   const base={lon:cam.lon,lat:cam.lat,roll:cam.roll};let was=0,t0=-1;await tween(last?ms+500:ms,t=>{const now=360*sec*(1-(1-t)**2.4);cam.v=(now-was)*60;was=now;Object.assign(cam,base);roll(dx,dy,now);if(last){if(t0<0&&t<.55&&aim())t0=t;if(t0>=0)goal.go(pose(),ease((t-t0)/(1-t0)))}});if(k!==token)return;if(last&&t0>=0)j.there=true;if(!last){await wait(ms*.1);if(k!==token)return}}
- cam.v=0;if(!j.there){ // 아직 못 정했으면 멈추지 않고 천천히 더 돌면서 기다린다. 4초가 지나면 그때까지 찾은 곳으로 간다
-  const t0=performance.now(),[,dx,dy]=DIR[taps[total-1].k];let last=t0;while(!j.at){await tween(1,()=>{});if(k!==token)return;const n=performance.now(),e=n-t0;roll(dx,dy,Math.min(1,e/500)*18*Math.min(.05,(n-last)/1000));last=n;if(e>900)say('내려갈 거리를 찾는 중');if(e>4000)j.hurry(e)}
+ cam.v=0;if(!j.there){ // 아직 못 정했으면 그 자리에 멈춰서 기다린다. 4초가 지나면 그때까지 찾은 곳으로 간다
+  const t0=performance.now();while(!j.at){await wait(60);if(k!==token)return;const e=performance.now()-t0;if(e>400)say('내려갈 거리를 찾는 중');if(e>4000)j.hurry(e)}
   goal=toward(pose(),pose({lon:j.at[0],lat:j.at[1],roll:0}));const from=pose();say('');await tween(500+goal.ang*420,t=>goal.go(from,ease(t)));if(k!==token)return}
  cam.lon=j.at[0];cam.lat=j.at[1];cam.roll=0;await wait(150);if(k===token)touchdown()}
 function say(a,b){$('say').children[0].textContent=a;$('say').children[1].textContent=b||''}
 function chips(){$('chips').innerHTML=G.names.map((n,i)=>`<div class="chip${i===G.p?' on':''}">${esc(n)}<b>${sum(i)}</b></div>`).join('');const c=$('chips').children[G.p];$('chips').scrollLeft=c.offsetLeft-60}
 const sum=i=>G.score[i].reduce((a,b)=>a+(b??0),0);
-function turn(){token++;FX.off();hideMap();$('nation').classList.remove('road');dropJob();mode='spin';layout();spinning=false;taps=[];hold=null;pick=null;cam.z=1;cam.P=FAR;cam.roll=cam.v=0;cam.lon=Math.random()*360-180;cam.lat=Math.random()*80-40;
+function turn(){token++;FX.off();hideMap();$('nation').classList.remove('road');dropJob();mode='spin';layout();spinning=false;taps=[];hold=null;pick=null;cam.z=1;cam.P=FAR;cam.F=0;cam.roll=cam.v=0;cam.lon=Math.random()*360-180;cam.lat=Math.random()*80-40;
  $('board').hidden=$('street').hidden=$('nation').hidden=true;$('hud').hidden=$('pad').hidden=false;$('fog').style.opacity=0;chips();pad();say(G.names[G.p]+' 차례',`${G.r+1}번째 게임 (전체 ${cfg.rounds}게임) · 돌릴 순서를 정하세요`)}
 function nearestVertex(p){let best=9,bp,bf;const cx=Math.cos(p[1]*RAD);const f=(c,ft)=>{for(const q of c){const s1=Math.sin((q[1]-p[1])*RAD/2),s2=Math.sin((q[0]-p[0])*RAD/2),a=s1*s1+cx*Math.cos(q[1]*RAD)*s2*s2;if(a<best){best=a;bp=q;bf=ft}}};
  for(const ft of FE){const g=ft.geometry;if(!g)continue;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)f(poly[0],ft)}return[bp,bf]}
@@ -396,7 +402,7 @@ async function touchdown(){mode='land';const k=token,{ft,sea,at}=job,j=job;$('pa
  let far=0;const g=ft.geometry;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)for(let i=0;i<poly[0].length;i+=3)far=Math.max(far,Math.min(d3.geoDistance(at,poly[0][i]),1.2));
  const spot=realOn?await j.pick:null,map=spot&&openMap(spot.at);let addr=null;const found=realOn?j.photo.then(f=>{if(f)f.addr=addr;return f}):null;if(k!==token)return;
  const z1=clamp(.85/Math.sin(Math.min(far,1.2)),1.7,9),near=nearCity(ft.properties.a,at);pick=ft;pickA=0;whoosh(1.4,.28);// 어안렌즈: 가운데(z)가 먼저 커지고 가장자리(rim)는 늦게 따라온다. 둘 다 커지기만 해서 출렁이지 않는다
- await tween(1900,t=>{const a=t*t*t*(t*(6*t-15)+10),z=Math.exp(Math.log(z1)*(1-(1-a)**1.9)),rim=Math.exp(Math.log(z1)*a**1.5);cam.z=z;cam.P=lens(rim/z);pickA=clamp(t*2-.7,0,1);FX.warp(.7*Math.sin(t*Math.PI)**1.5);if(t>=1){FX.warp(0);cam.P=FAR}});if(k!==token)return;FX.hit(CX,CY,1,false);
+ await tween(1900,t=>{const a=t*t*t*(t*(6*t-15)+10),z=Math.exp(Math.log(z1)*(1-(1-a)**1.9)),rim=Math.exp(Math.log(z1)*a**1.5);cam.z=z;cam.P=lens(rim/z);const u=clamp((t-.3)/.62,0,1);cam.F=u*u*(3-2*u);pickA=clamp((t-.9)*10,0,1);FX.warp(.7*Math.sin(t*Math.PI)**1.5);if(t>=1){FX.warp(0);cam.P=FAR;cam.F=1;pickA=1}});if(k!==token)return;FX.hit(CX,CY,1,false);
  $('n1').textContent=sea?'바다에서 가장 가까운 나라':'도착한 나라';$('n2').textContent=ft.properties.k;$('n3').textContent=near?`${near[0][0]} 부근`:ft.properties.e;$('nation').hidden=false;[523,659,784].forEach((f,i)=>tone(f,.4,.12,'triangle',i*.09));
  await wait(1100);if(k!==token)return;let shown=false;
  if(spot){const f=spot,road=await Promise.race([roadOf(f),wait(1500)]);if(k!==token)return;
@@ -711,7 +717,7 @@ function result(){board(true);FX.party();$('board').querySelector('.scr').scroll
 [523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,.15,'triangle',i*.12));
  $('ba').innerHTML='<button class="btn sub">설정 바꾸기</button><button class="btn">같은 멤버로 한 번 더</button>';$('ba').children[0].onclick=quit;$('ba').children[1].onclick=begin}
 function begin(){G={p:0,r:0,names:Array.from({length:cfg.players},(_,i)=>(cfg.names[i]||'').trim()||`플레이어 ${i+1}`),score:Array.from({length:cfg.players},()=>Array(cfg.rounds).fill(null))};$('setup').hidden=true;turn()}
-function quit(){token++;FX.off();hideMap();$('nation').classList.remove('road');dropJob();stopAuto();loading('');photo=null;mode='idle';G=null;pick=null;cam.z=1;cam.P=FAR;cam.lat=25;cam.roll=cam.v=0;spinning=false;layout();$('fog').style.opacity=0;for(const i of['hud','street','board','nation','pen'])$(i).setAttribute('hidden','');$('setup').hidden=false}
+function quit(){token++;FX.off();hideMap();$('nation').classList.remove('road');dropJob();stopAuto();loading('');photo=null;mode='idle';G=null;pick=null;cam.z=1;cam.P=FAR;cam.F=0;cam.lat=25;cam.roll=cam.v=0;spinning=false;layout();$('fog').style.opacity=0;for(const i of['hud','street','board','nation','pen'])$(i).setAttribute('hidden','');$('setup').hidden=false}
 $('quit').onclick=quit;
 document.querySelector('form').onsubmit=e=>{e.preventDefault();audio();$('err').textContent='';realOn=$('mode')?.value==='real';if(realOn&&!navigator.onLine){$('err').textContent='인터넷에 연결하거나 그림 거리를 고르세요.';return}if(realOn)detector();begin()};
 

@@ -368,12 +368,12 @@ const rush=(ms,fn,power=1,X=CX,Y=CY)=>tween(ms,t=>{const a=.2,q=t<a?-.09*Math.si
 /* ── 동네 지도 (OpenStreetMap) ── 지금 보여줄 곳의 화면만큼만 받는다 */
 let area=null;
 function hideMap(){const m=$('map');m.hidden=true;m.style.opacity=0;m.style.clipPath='';m.querySelector('.in').innerHTML='';m.querySelector('.pin').classList.remove('drop');area=null}
-function openMap([lon,lat]){hideMap();const m=$('map'),box=m.querySelector('.in'),far=13,near=16,S0=1.15,S1=1.5,all=[];
+function openMap([lon,lat]){hideMap();const m=$('map'),box=m.querySelector('.in'),far=13,near=16,S0=1.15,S1=1.5,all=[],late=[];
  for(const[z,scale]of[[far,S0],[near,S1]]){const n=2**z,X=(lon+180)/360*n,f=clamp(lat,-85,85)*RAD,Y=(1-Math.log(Math.tan(f)+1/Math.cos(f))/Math.PI)/2*n,L=document.createElement('div');L.className='tl';const hx=W/2/256/scale,hy=H/2/256/scale;
-  for(let y=Math.floor(Y-hy);y<=Math.floor(Y+hy);y++)for(let x=Math.floor(X-hx);x<=Math.floor(X+hx);x++){if(y<0||y>=n)continue;const i=new Image();i.alt='';i.style.left=(x-X)*256+'px';i.style.top=(y-Y)*256+'px';all.push(new Promise(ok=>{i.onload=()=>ok(z);i.onerror=()=>{i.remove();ok(0)}}));i.src=`https://tile.openstreetmap.org/${z}/${(x%n+n)%n}/${y}.png`;L.append(i)}
+  for(let y=Math.floor(Y-hy);y<=Math.floor(Y+hy);y++)for(let x=Math.floor(X-hx);x<=Math.floor(X+hx);x++){if(y<0||y>=n)continue;const i=new Image();i.alt='';i.style.left=(x-X)*256+'px';i.style.top=(y-Y)*256+'px';all.push(new Promise(ok=>{i.onload=()=>ok(z);i.onerror=()=>{i.remove();ok(0)}}));const u=`https://tile.openstreetmap.org/${z}/${(x%n+n)%n}/${y}.png`;if(z===far)i.src=u;else late.push(()=>i.src=u);L.append(i)}
   box.append(L)}
  const a=area={ok:false,view(t){const s=2**(far+Math.log2(S0)+(near+Math.log2(S1)-far-Math.log2(S0))*t);[...box.children].forEach((L,i)=>{const z=i?near:far;L.style.transform=`scale(${s/2**z})`;if(i)L.style.opacity=clamp((t-.25)*3,0,1)})}};a.view(0);
- const first=all.slice(0,box.firstChild.children.length);a.ready=Promise.race([Promise.all(first).then(v=>v.filter(Boolean).length>v.length*.6),wait(3500).then(()=>false)]).then(v=>a.ok=v);return a}
+ const first=all.slice(0,box.firstChild.children.length);let got=0;first.forEach(q=>q.then(v=>{if(v)got++}));a.ready=Promise.race([Promise.all(first),wait(7000)]).then(()=>{if(area===a)late.forEach(f=>f());return a.ok=got>first.length*.6});return a}
 async function touchdown(){mode='land';const k=token,{raw,p,ft,sea,city}=job,j=job;$('pad').hidden=true;
  if(Math.abs(cam.roll)>.02){const a=cam.roll;say('지구본을 바로 세우는 중');await tween(300+Math.abs(a)*220,t=>cam.roll=a*(1-ease(t)));if(k!==token)return}cam.roll=0;cam.lon=raw[0];cam.lat=raw[1];
  if(sea){say('바다에 멈췄어요!',`가장 가까운 ${ro(ft.properties.k)} 갑니다`);const a=cam.lon,b=cam.lat;let dx=((p[0]-a+540)%360+360)%360-180;await wait(700);if(k!==token)return;await tween(1100,t=>{cam.lon=a+dx*ease(t);cam.lat=lerp(b,p[1],ease(t))});cam.lon=p[0]}
@@ -388,10 +388,10 @@ async function touchdown(){mode='land';const k=token,{raw,p,ft,sea,city}=job,j=j
  if(realOn&&!j.ready){await Promise.race([j.photo,wait(j.spare?600:9000)]);if(k!==token)return}
  let shown=false;const found=realOn?(j.ready?j.photo:j.spare?Promise.resolve(j.spare):Promise.race([j.photo,wait(12000).then(()=>j.spare)])):null;
  // 거리 이름을 보여주며 사진을 찍은 실제 위치로 옮겨 간다
- if(found){const f=await Promise.race([found,wait(200)]);if(k!==token)return;const road=f&&await Promise.race([roadOf(f),wait(1500)]);if(k!==token)return;
+ if(found){const f=await Promise.race([found,wait(200)]);if(k!==token)return;const m=f&&openMap(f.at);const road=f&&await Promise.race([roadOf(f),wait(1500)]);if(k!==token)return;
   if(f){f.addr=road||null;const c=$('nation');c.hidden=true;void c.offsetWidth;$('n1').textContent=ft.properties.k+(road?.area?' '+road.area:'');$('n2').textContent=road?.name||f.place;$('n3').textContent=road?.name?'이 거리로 내려갑니다':'부근으로 내려갑니다';c.classList.add('road');c.hidden=false;[587,784].forEach((v,i)=>tone(v,.35,.11,'triangle',i*.09));
    // 2단계: 지구본에서 그 동네로 파고든 뒤, 지도 위에서 거리까지 한 번 더 확대한다
-   const m=openMap(f.at),a=cam.lon,b=cam.lat,dx=((f.at[0]-a+540)%360+360)%360-180;await tween(650,t=>{const e=ease(t);cam.lon=a+dx*e;cam.lat=lerp(b,f.at[1],e)});if(k!==token)return;
+   const a=cam.lon,b=cam.lat,dx=((f.at[0]-a+540)%360+360)%360-180;await tween(650,t=>{const e=ease(t);cam.lon=a+dx*e;cam.lat=lerp(b,f.at[1],e)});if(k!==token)return;
    const ok=await m.ready;if(k!==token)return;if(ok){shown=true;const M=$('map');M.hidden=false;whoosh(1.6,.4);await rush(1150,(q,t)=>{cam.z=z1*Math.exp(Math.log(26/z1+1)*q);pickA=1-clamp(t*1.6,0,1);const u=clamp((t-.42)/.58,0,1),v=1-(1-u)**2.6;M.style.opacity=clamp(u*5,0,1);M.style.clipPath=`circle(${v*Math.hypot(W,H)*.62}px at ${lerp(CX,W/2,v)}px ${lerp(CY,H/2,v)}px)`},1);if(k!==token)return;M.style.clipPath='';
     const pin=M.querySelector('.pin');void pin.getBoundingClientRect();pin.classList.add('drop');setTimeout(()=>{if(k===token){FX.hit(W/2,H/2,.8);tone(196,.25,.2,'triangle')}},330);await wait(1250);if(k!==token)return;$('nation').hidden=true;
     whoosh(2,.42);await rush(1700,(q,t)=>{m.view(clamp(q,-.1,1));$('fog').style.opacity=clamp((t-.72)*4,0,1)},1,W/2,H/2);if(k!==token)return}else await wait(700)}}

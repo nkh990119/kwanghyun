@@ -242,46 +242,59 @@ function drawGlobe(){const R=R0*cam.z;
 /* ───────── 턴 진행 ───────── */
 // 동서남북: 화면에서 지구 표면이 움직이는 방향 (동=오른쪽, 서=왼쪽, 남=아래, 북=위)
 const DIR={n:['북',0,1],e:['동',1,0],s:['남',0,-1],w:['서',-1,0]},MAX=15;
-let G=null,taps=[],spinning=false,token=0;
+let G=null,taps=[],spinning=false,token=0,powers=[],job=null,jobT=0;
 // 누르고 있는 동안에만 그 방향의 색이 남고 살짝 커진다. 손을 떼면 바로 되돌린다
 function press(k){if(mode!=='spin'||spinning)return;$('fold').classList.add('press');for(const q in DIR)$(q).classList.toggle('on',q===k)}
 function release(){$('fold').classList.remove('press');for(const q in DIR)$(q).classList.remove('on')}
-function add(k){if(mode!=='spin'||spinning)return;if(taps.length>=MAX){$('seq').firstElementChild.textContent=`${MAX}번까지 넣을 수 있어요`;return}taps.push(k);tone({n:523,e:587,s:392,w:440}[k],.14,.13,'triangle');pad()}
+function add(k){if(mode!=='spin'||spinning)return;if(taps.length>=MAX){$('seq').firstElementChild.textContent=`${MAX}번까지 넣을 수 있어요`;return}taps.push(k);planSoon();tone({n:523,e:587,s:392,w:440}[k],.14,.13,'triangle');pad()}
 // cur: 지금 돌고 있는 순서. 입력 중에는 -1
 function pad(cur=-1){for(const k in DIR)$(k).disabled=spinning;$('land').disabled=spinning||!taps.length;$('undo').hidden=spinning||!taps.length;
  $('seq').firstElementChild.innerHTML=taps.length?taps.map((k,i)=>`<span class="${i===cur?'cur':i<cur?'old':''}">${DIR[k][0]}</span>`).join('-<wbr>'):'돌릴 순서대로 누르세요'}
 for(const k in DIR){const b=$(k);b.innerHTML=`<span>${DIR[k][0]}</span>`;b.setAttribute('aria-label',DIR[k][0]+'쪽 추가');b.onclick=()=>add(k);b.onpointerdown=()=>press(k);b.onpointerup=b.onpointercancel=b.onpointerleave=release}
-$('undo').onclick=()=>{taps.pop();pad()};$('land').onclick=()=>spin();
+$('undo').onclick=()=>{taps.pop();planSoon();pad()};$('land').onclick=()=>spin();
 const KEY={ArrowUp:'n',ArrowDown:'s',ArrowLeft:'w',ArrowRight:'e'};
-addEventListener('keydown',e=>{if(mode!=='spin'||spinning)return;if(KEY[e.key]){e.preventDefault();press(KEY[e.key]);add(KEY[e.key])}else if(e.key==='Backspace'){e.preventDefault();taps.pop();pad()}else if(e.key==='Enter'&&!e.target.closest('button')&&taps.length)spin()});
+addEventListener('keydown',e=>{if(mode!=='spin'||spinning)return;if(KEY[e.key]){e.preventDefault();press(KEY[e.key]);add(KEY[e.key])}else if(e.key==='Backspace'){e.preventDefault();taps.pop();planSoon();pad()}else if(e.key==='Enter'&&!e.target.closest('button')&&taps.length)spin()});
 addEventListener('keyup',e=>{if(KEY[e.key])release()});addEventListener('blur',release);
 // 화면 축을 기준으로 지구본을 굴린다. 극지방을 넘어가도 끊기지 않는다
 function roll(dx,dy,deg){const a=deg*RAD,l=cam.lon*RAD,f=cam.lat*RAD,cl=Math.cos(l),sl=Math.sin(l),cf=Math.cos(f),sf=Math.sin(f),R=Math.cos(cam.roll),S=Math.sin(cam.roll);
  const mix=(p,q,x,y)=>p.map((v,i)=>v*x+q[i]*y),dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],E=[-sl,cl,0],N=[-sf*cl,-sf*sl,cf];let c=[cf*cl,cf*sl,sf],u=mix(N,E,R,S);const x=mix(E,N,R,-S);
  if(dx)c=mix(c,x,Math.cos(a),-dx*Math.sin(a));else{const c0=c;c=mix(c0,u,Math.cos(a),-dy*Math.sin(a));u=mix(u,c0,Math.cos(a),dy*Math.sin(a))}
  const f2=Math.asin(clamp(c[2],-1,1)),l2=Math.atan2(c[1],c[0]);cam.lat=f2/RAD;cam.lon=l2/RAD;cam.roll=Math.atan2(dot(u,[-Math.sin(l2),Math.cos(l2),0]),dot(u,[-Math.sin(f2)*Math.cos(l2),-Math.sin(f2)*Math.sin(l2),Math.cos(f2)]))}
-async function spin(){if(spinning||mode!=='spin'||!taps.length)return;release();spinning=true;const k=token,total=taps.length,ms=clamp(12000/total,500,900);
- for(let i=0;i<total;i++){const[name,dx,dy]=DIR[taps[i]],power=50+Math.floor(Math.random()*51);pad(i);say(`${name}! 강도 ${power}`,`${total}번 중 ${i+1}번째`);hiss(ms/1000*.7,500,500+power*22,.05+power/900);tone(180+power*3,.09,.1,'square');
+async function spin(){if(spinning||mode!=='spin'||!taps.length)return;release();spinning=true;plan();const k=token,total=taps.length,ms=clamp(12000/total,500,900);
+ for(let i=0;i<total;i++){const[name,dx,dy]=DIR[taps[i]],power=powers[i];pad(i);say(`${name}! 강도 ${power}`,`${total}번 중 ${i+1}번째`);hiss(ms/1000*.7,500,500+power*22,.05+power/900);tone(180+power*3,.09,.1,'square');
   let was=0;await tween(ms,t=>{const now=power*(1-(1-t)**3);cam.v=(now-was)*60;roll(dx,dy,now-was);was=now});if(k!==token)return;await wait(ms*.12);if(k!==token)return}
  cam.v=0;await wait(250);if(k===token)touchdown()}
 function say(a,b){$('say').children[0].textContent=a;$('say').children[1].textContent=b||''}
 function chips(){$('chips').innerHTML=G.names.map((n,i)=>`<div class="chip${i===G.p?' on':''}">${esc(n)}<b>${sum(i)}</b></div>`).join('');const c=$('chips').children[G.p];$('chips').scrollLeft=c.offsetLeft-60}
 const sum=i=>G.score[i].reduce((a,b)=>a+(b??0),0);
-function turn(){token++;mode='spin';layout();spinning=false;taps=[];pick=null;cam.z=1;cam.roll=cam.v=0;cam.lon=Math.random()*360-180;cam.lat=Math.random()*80-40;
+function turn(){token++;dropJob();powers=Array.from({length:MAX},()=>50+Math.floor(Math.random()*51));mode='spin';layout();spinning=false;taps=[];pick=null;cam.z=1;cam.roll=cam.v=0;cam.lon=Math.random()*360-180;cam.lat=Math.random()*80-40;
  $('board').hidden=$('street').hidden=$('nation').hidden=true;$('hud').hidden=$('pad').hidden=false;$('fog').style.opacity=0;chips();pad();say(G.names[G.p]+' 차례',`${G.r+1}번째 게임 (전체 ${cfg.rounds}게임) · 돌릴 순서를 정하세요`)}
 function nearestVertex(p){let best=9,bp,bf;const cx=Math.cos(p[1]*RAD);const f=(c,ft)=>{for(const q of c){const s1=Math.sin((q[1]-p[1])*RAD/2),s2=Math.sin((q[0]-p[0])*RAD/2),a=s1*s1+cx*Math.cos(q[1]*RAD)*s2*s2;if(a<best){best=a;bp=q;bf=ft}}};
  for(const ft of FE){const g=ft.geometry;if(!g)continue;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)f(poly[0],ft)}return[bp,bf]}
 const tween=(ms,fn)=>new Promise(res=>{const t0=performance.now(),k=token;const f=n=>{if(k!==token)return;const t=clamp((n-t0)/ms,0,1);fn(t);t<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)});
-async function touchdown(){mode='land';const k=token;$('pad').hidden=true;
- if(Math.abs(cam.roll)>.02){const a=cam.roll;say('지구본을 바로 세우는 중');await tween(300+Math.abs(a)*220,t=>cam.roll=a*(1-ease(t)));if(k!==token)return}cam.roll=0;let lon=((cam.lon+540)%360+360)%360-180;cam.lon=lon;let p=[lon,cam.lat],ft=FE.find(f=>d3.geoContains(f,p)),sea=false;
- if(!ft){sea=true;[p,ft]=nearestVertex(p);say('바다에 멈췄어요!',`가장 가까운 ${ro(ft.properties.k)} 갑니다`);const a=cam.lon,b=cam.lat;let dx=((p[0]-a+540)%360+360)%360-180;await wait(700);if(k!==token)return;await tween(1100,t=>{cam.lon=a+dx*ease(t);cam.lat=lerp(b,p[1],ease(t))});cam.lon=p[0]}
+// ── 미리 준비하기 ──
+// 강도(powers)가 이미 정해져 있으므로 입력한 순서만 알면 도착지를 알 수 있다.
+// 입력이 잠깐 멈추면 도착지를 계산해 그곳의 사진과 사람 인식을 먼저 끝내 둔다. 화면에는 알리지 않는다.
+function dropJob(){clearTimeout(jobT);if(job)job.dead=true;job=null}
+function planSoon(){clearTimeout(jobT);jobT=setTimeout(()=>{if(mode==='spin'&&!spinning)plan()},450)}
+function plan(){clearTimeout(jobT);const key=taps.join('');if(job&&job.key===key)return;dropJob();if(!key)return;
+ const keep={lon:cam.lon,lat:cam.lat,roll:cam.roll};taps.forEach((d,i)=>roll(DIR[d][1],DIR[d][2],powers[i]));const raw=[((cam.lon+540)%360+360)%360-180,cam.lat];Object.assign(cam,keep);
+ let p=raw,ft=FE.find(f=>d3.geoContains(f,p)),sea=false;if(!ft){sea=true;[p,ft]=nearestVertex(p)}
+ const j=job={key,raw,p,ft,sea,dead:false,spare:null,ready:false,city:nearCity(ft.properties.a,p)};
+ if(realOn)j.photo=findPhoto(ft,j.city,p,j).catch(()=>null).then(f=>{j.ready=true;return f})}
+async function touchdown(){mode='land';const k=token,{raw,p,ft,sea,city}=job,j=job;$('pad').hidden=true;
+ if(Math.abs(cam.roll)>.02){const a=cam.roll;say('지구본을 바로 세우는 중');await tween(300+Math.abs(a)*220,t=>cam.roll=a*(1-ease(t)));if(k!==token)return}cam.roll=0;cam.lon=raw[0];cam.lat=raw[1];
+ if(sea){say('바다에 멈췄어요!',`가장 가까운 ${ro(ft.properties.k)} 갑니다`);const a=cam.lon,b=cam.lat;let dx=((p[0]-a+540)%360+360)%360-180;await wait(700);if(k!==token)return;await tween(1100,t=>{cam.lon=a+dx*ease(t);cam.lat=lerp(b,p[1],ease(t))});cam.lon=p[0]}
  else say('여기다!');
  if(k!==token)return;
  // 1단계: 나라가 보일 만큼 확대
  let far=0;const g=ft.geometry;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)for(let i=0;i<poly[0].length;i+=3)far=Math.max(far,Math.min(d3.geoDistance(p,poly[0][i]),1.2));
  const z1=clamp(.85/Math.sin(Math.min(far,1.2)),1.7,9);pick=ft;pickA=0;hiss(1.1,200,1400,.12);await tween(1200,t=>{cam.z=Math.exp(Math.log(z1)*ease(t));pickA=clamp(t*2-.6,0,1)});
- const city=nearCity(ft.properties.a,p),found=realOn?findPhoto(ft,city,p,k).catch(()=>null):null;say('');$('n1').textContent=sea?'바다에서 가장 가까운 나라':'화면 정중앙에 있는 나라';$('n2').textContent=ft.properties.k;$('n3').textContent=city?`${city[0][0]} 부근`:ft.properties.e;$('nation').hidden=false;[523,659,784].forEach((f,i)=>tone(f,.4,.12,'triangle',i*.09));
- await wait(1100);if(k!==token)return;$('nation').hidden=true;
+ say('');$('n1').textContent=sea?'바다에서 가장 가까운 나라':'화면 정중앙에 있는 나라';$('n2').textContent=ft.properties.k;$('n3').textContent=city?`${city[0][0]} 부근`:ft.properties.e;$('nation').hidden=false;[523,659,784].forEach((f,i)=>tone(f,.4,.12,'triangle',i*.09));
+ await wait(1100);if(k!==token)return;
+ // 사진이 아직이면 나라 화면에서 마저 기다렸다가, 준비된 다음에 줌인한다
+ if(realOn&&!j.ready){await Promise.race([j.photo,wait(j.spare?600:9000)]);if(k!==token)return}
+ const found=realOn?(j.ready?j.photo:j.spare?Promise.resolve(j.spare):Promise.race([j.photo,wait(12000).then(()=>j.spare)])):null;$('nation').hidden=true;
  // 2단계: 거리까지 확대
  hiss(1.9,300,3200,.22);await tween(1900,t=>{cam.z=z1*Math.exp(Math.log(60/z1*1.6)*ease(t)*.9);pickA=1-clamp(t*2,0,1);$('fog').style.opacity=clamp((t-.55)*2.4,0,1)});
  await openStreet(ft,p,city,k,found)}
@@ -391,13 +404,13 @@ sv.addEventListener('pointermove',e=>{if(drag){drag[3]=Math.max(drag[3],Math.hyp
 sv.addEventListener('pointercancel',()=>drag=null);sv.addEventListener('pointerup',e=>{const tap=drag&&drag[3]<=7;drag=null;if(tap&&photo&&mode==='look')mark(e.clientX/sK+camX,(e.clientY-OY)/sK)});
 // 사진에서 누른 곳: 동그라미 안이면 지우고, 아니면 새로 친다
 function mark(x,y){if(x<0||x>SW||y<0)return;let hit=-1,best=1.15;rings.forEach((q,i)=>{const d=Math.hypot((x-q.cx)/q.rx,(y-q.cy)/q.ry);if(d<best){best=d;hit=i}});
- if(hit>=0){rings.splice(hit,1);tone(220,.2,.14)}else{const near=rings.slice().sort((a,b)=>Math.abs(a.cy-y)-Math.abs(b.cy-y))[0],ry=near?clamp(near.ry,28,150):64;rings.push({cx:x,cy:y,rx:ry*.56,ry,t:1,n:0});tone(392*2**([0,2,4,7,9][(rings.length-1)%5]/12),.28,.2,'triangle')}
+ if(hit>=0){rings.splice(hit,1);tone(220,.2,.14)}else if(rings.length>=TOP){tone(180,.2,.12,'square');return}else{const near=rings.slice().sort((a,b)=>Math.abs(a.cy-y)-Math.abs(b.cy-y))[0],ry=near?clamp(near.ry,28,150):64;rings.push({cx:x,cy:y,rx:ry*.56,ry,t:1,n:0});tone(392*2**([0,2,4,7,9][(rings.length-1)%5]/12),.28,.2,'triangle')}
  rings.forEach((q,i)=>q.n=i+1);cnt(rings.length);drawStreet();panel()}
 function cnt(n){const b=$('cnt').lastElementChild;b.textContent=n;b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop')}
 const loading=t=>{$('load').hidden=!t;$('load').lastElementChild.textContent=t||''};
 async function openStreet(ft,p,city,k,found){
  $('hud').hidden=true;$('done').hidden=true;$('cred').hidden=true;$('gsv').hidden=true;pick=null;photo=null;let note='';const w=$('where').children;
- if(realOn){loading('실제 거리 사진을 찾는 중');const f=await found;if(k!==token)return;loading('');if(f)photo=f;else note='이 근처의 거리 사진을 찾지 못해 그림 거리로 대신합니다'}
+ if(realOn){const lt=setTimeout(()=>{if(k===token)loading('실제 거리 사진을 찾는 중')},150);const f=await found;clearTimeout(lt);if(k!==token)return;loading('');if(f){photo=f;seen.add(f.id)}else note='이 근처의 거리 사진을 찾지 못해 그림 거리로 대신합니다'}
  if(photo){SW=photo.w;art=photo.c;people=photo.boxes;w[0].textContent=ft.properties.k;w[1].textContent=photo.place+' 부근 · 실제 사진';
   $('gsv').href=`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${photo.at[1]},${photo.at[0]}`;$('gsv').hidden=false;
   const c=$('cred');c.innerHTML=`사진: ${esc(photo.by)} · <a target="_blank" rel="noopener" href="${esc(photo.lurl)}">${esc(photo.lic)}</a> · <a target="_blank" rel="noopener" href="${esc(photo.page)}">${photo.src}</a>`;c.hidden=false}
@@ -411,44 +424,49 @@ async function openStreet(ft,p,city,k,found){
  for(let i=0;i<n;i++){const a=camX,b=camTo(people[i].cx-W/sK/2),g={...people[i],t:0,n:i+1};if(Math.abs(a-b)>2)await tween(n>14?200:420,t=>{camX=lerp(a,b,ease(t));drawStreet()});rings.push(g);hiss(.28,2200,3200,.09);await tween(n>14?190:330,t=>{g.t=t;drawStreet()});cnt(i+1);tone(392*2**([0,2,4,7,9][i%5]/12+Math.floor(i%15/5)),.28,.2,'triangle');await wait(n>14?70:200);if(k!==token)return}
  mode='look';finish(n)}
 // 채점이 끝나면 저절로 점수판으로 간다. 실제 사진은 고칠 시간을 주고, 고치거나 사진을 움직이면 다시 센다
+const TOP=20; // 한 차례 최대 점수
 let autoT=0;const stopAuto=()=>{clearInterval(autoT);autoT=0};
-function goScore(){if(mode!=='look')return;stopAuto();const b=$('done').querySelector('button');if(b)b.hidden=true;mode='board';scoreIt(rings.length)}
+function goScore(){if(mode!=='look')return;stopAuto();const b=$('done').querySelector('button');if(b)b.hidden=true;mode='board';scoreIt(Math.min(TOP,rings.length))}
 function startAuto(){stopAuto();if(photo&&!photo.auto&&!rings.length)return;let left=photo?5:2;const k=token;autoT=setInterval(()=>{if(k!==token||mode!=='look')return stopAuto();if(drag)return;if(--left<=0)goScore()},1000)}
-function panel(){const n=rings.length;$('done').innerHTML=`<span class="big">${n?`${n}명 발견, ${n}점!`:photo&&!photo.auto?'사람을 눌러 주세요':'아무도 없네요. 0점'}</span>${photo&&!photo.auto&&!n?'<button class="btn">사람 없음</button>':''}${photo?`<p>${photo.auto?'빠진 사람은 눌러서 추가, 동그라미는 눌러서 삭제':'자동 인식을 쓸 수 없어요. 사람을 직접 눌러 주세요.'}</p>`:''}`;
+function panel(){const n=rings.length;$('done').innerHTML=`<span class="big">${n>=TOP?`최대 ${TOP}점!`:n?`${n}명 발견, ${n}점!`:photo&&!photo.auto?'사람을 눌러 주세요':'아무도 없네요. 0점'}</span>${photo&&!photo.auto&&!n?'<button class="btn">사람 없음</button>':''}${photo?`<p>${photo.auto?'빠진 사람은 눌러서 추가, 동그라미는 눌러서 삭제':'자동 인식을 쓸 수 없어요. 사람을 직접 눌러 주세요.'}</p>`:''}`;
  const b=$('done').querySelector('button');if(b)b.onclick=goScore;startAuto()}
 function finish(n){$('done').hidden=false;panel();if(n)[523,659,784,1047].forEach((f,i)=>tone(f,.35,.13,'triangle',i*.08));else tone(180,.5,.2,'sawtooth')}
 
 /* ───────── 실제 거리 사진 (API 키 없이) ─────────
    Panoramax: 여러 나라 사람들이 올린 공개 로드뷰. Wikimedia Commons: 위치 정보가 있는 거리 사진. */
 let realOn=false,det=null;const seen=new Set(),shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-const getJ=async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(9000)});if(!r.ok)throw Error(r.status);return r.json()};
+const getJ=async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error(r.status);return r.json()};
 const http=u=>/^https:\/\//.test(u||'')?u:'#';
 async function panoramax([name,x,y]){const d=.07,j=await getJ(`https://api.panoramax.xyz/api/search?bbox=${[x-d,y-d,x+d,y+d].map(v=>v.toFixed(4))}&limit=40`);
  return(j.features||[]).filter(f=>f.assets?.sd).map(f=>{const o=f.properties||{},full=o['pers:interior_orientation']?.field_of_view===360,l=(f.links||[]).find(l=>l.rel==='license');return{id:f.id,url:(full&&f.assets.hd||f.assets.sd).href,full,at:f.geometry.coordinates,by:o['geovisio:producer']||f.providers?.[0]?.name||'작가 미상',lic:o.license||'라이선스 보기',lurl:http(l?.href),page:http((f.links||[]).find(l=>l.rel==='via')?.href),src:'Panoramax',place:name}})}
-async function commons([name,x,y],km,words){const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:2,origin:'*',generator:'search',gsrnamespace:6,gsrlimit:40,gsrsearch:`nearcoord:${km}km,${y},${x} filetype:bitmap ${words}`,prop:'imageinfo|coordinates',colimit:'max',iiprop:'url|size|mime|extmetadata',iiurlwidth:1920,iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl'});
+async function commons([name,x,y],km,words){const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:2,origin:'*',generator:'search',gsrnamespace:6,gsrlimit:40,gsrsearch:`nearcoord:${km}km,${y},${x} filetype:bitmap ${words}`,prop:'imageinfo|coordinates',colimit:'max',iiprop:'url|size|mime|extmetadata',iiurlwidth:1280,iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl'});
  let j=await getJ(u);if(j.error){await wait(900);j=await getJ(u)}
  return(j.query?.pages||[]).filter(q=>{const i=q.imageinfo?.[0];return i&&q.coordinates&&i.mime==='image/jpeg'&&i.width>=1000&&i.width/i.height>.7&&i.width/i.height<3.2&&!/\b(map|plan|logo|sign|plaque|poster|stamp|painting|aerial|satellite|menu|mural|graffiti|interior|portrait|museum)\b/i.test(q.title)}).map(q=>{const i=q.imageinfo[0],m=i.extmetadata||{},t=new DOMParser().parseFromString(m.Artist?.value||'','text/html').body.textContent.trim();return{id:q.title,url:i.thumburl||i.url,at:[q.coordinates[0].lon,q.coordinates[0].lat],by:t.slice(0,60)||'작가 미상',lic:m.LicenseShortName?.value||'라이선스 보기',lurl:http(m.LicenseUrl?.value||i.descriptionurl),page:http(i.descriptionurl),src:'Wikimedia Commons',place:name}})}
-const loadImg=(u,cors)=>new Promise((ok,no)=>{const i=new Image(),t=setTimeout(()=>{i.src='';no(Error('timeout'))},20000);if(cors)i.crossOrigin='anonymous';i.onload=()=>{clearTimeout(t);ok(i)};i.onerror=()=>{clearTimeout(t);no(Error('image'))};i.src=u});
+const loadImg=(u,cors)=>new Promise((ok,no)=>{const i=new Image(),t=setTimeout(()=>{i.src='';no(Error('timeout'))},12000);if(cors)i.crossOrigin='anonymous';i.onload=()=>{clearTimeout(t);ok(i)};i.onerror=()=>{clearTimeout(t);no(Error('image'))};i.src=u});
 const addJs=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(Error(u));document.head.append(s)});
 // 사람 인식 모델: 브라우저 안에서만 돌고 사진을 어디로도 보내지 않는다
 const detector=()=>det??=(async()=>{const J='https://cdn.jsdelivr.net/npm/';await addJs(J+'@tensorflow/tfjs@4.22.0/dist/tf.min.js');await addJs(J+'@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
- try{return await cocoSsd.load({base:'lite_mobilenet_v2',modelUrl:J+'node-red-contrib-tfjs-coco-ssd@1.0.6/models/coco-ssd/model.json'})}catch{return cocoSsd.load({base:'lite_mobilenet_v2'})}})().catch(e=>{console.warn('사람 인식 모델을 불러오지 못했습니다',e);det=null;return null});
-async function findPeople(c){const m=await detector();if(!m)return null;const w=c.width,h=c.height,b=[],t=document.createElement('canvas');t.width=t.height=480;const x=t.getContext('2d',{willReadFrequently:true});
+ let m;try{m=await cocoSsd.load({base:'lite_mobilenet_v2',modelUrl:J+'node-red-contrib-tfjs-coco-ssd@1.0.6/models/coco-ssd/model.json'})}catch{m=await cocoSsd.load({base:'lite_mobilenet_v2'})}
+ const c=document.createElement('canvas');c.width=c.height=480;c.getContext('2d').fillRect(0,0,480,480);await m.detect(c);return m})().catch(e=>{console.warn('사람 인식 모델을 불러오지 못했습니다',e);det=null;return null});
+async function findPeople(c,j){const m=await detector();if(!m)return null;const w=c.width,h=c.height,b=[],t=document.createElement('canvas');t.width=t.height=480;const x=t.getContext('2d',{willReadFrequently:true});
  const run=async(X,Y,S)=>{x.fillStyle='#000';x.fillRect(0,0,480,480);x.drawImage(c,X,Y,S,S,0,0,480,480);const k=S/480;for(const o of await m.detect(t,30,.42)){if(o.class!=='person')continue;let[a,d,e,f]=o.bbox;const cut=(a<4&&X>2)||(a+e>476&&X+S<w-2)||(d<4&&Y>2)||(d+f>476&&Y+S<h-2);b.push({x:X+a*k,y:Y+d*k,w:e*k,h:f*k,s:o.score*(cut?.55:1)})}};
  const row=(S,y0,y1)=>{const o=[],nx=w>S?Math.ceil((w-S)/(S*.65))+1:1,ny=y1-y0>S?Math.ceil((y1-y0-S)/(S*.65))+1:1;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)o.push([nx>1?(w-S)*i/(nx-1):(w-S)/2,ny>1?y0+(y1-y0-S)*j/(ny-1):y0,S]);return o};
- for(const q of[...row(h,0,h),...row(h*.5,h*.2,h).slice(0,26)])await run(...q);
+ for(const q of[...row(h,0,h),...(tf.getBackend()==='cpu'?[]:row(h*.5,h*.2,h).slice(0,26))]){if(j.dead)return[];await run(...q);await new Promise(r=>setTimeout(r))}
  b.sort((p,q)=>q.s-p.s);const keep=[];for(const q of b){if(q.s<.3||q.h<h*.02)continue;const over=keep.some(p=>{const i=Math.max(0,Math.min(p.x+p.w,q.x+q.w)-Math.max(p.x,q.x))*Math.max(0,Math.min(p.y+p.h,q.y+q.h)-Math.max(p.y,q.y)),A=p.w*p.h,B=q.w*q.h;return i/(A+B-i)>.4||i/Math.min(A,B)>.72});if(!over)keep.push(q)}
- return keep.sort((p,q)=>p.x-q.x)}
-async function openPhoto(o){let i,cors=true;try{i=await loadImg(o.url,true)}catch{cors=false;i=await loadImg(o.url,false)}
+ return keep.slice(0,TOP).sort((p,q)=>p.x-q.x)}
+const fetchPhoto=async o=>{try{return[await loadImg(o.url,true),true]}catch{return[await loadImg(o.url,false),false]}};
+async function openPhoto(o,j){const[i,cors]=await(o.img||fetchPhoto(o));o.img=null;if(j.dead)throw Error('취소');
  let sy=0,sh=i.naturalHeight;const iw=i.naturalWidth;if(o.full||Math.abs(iw/sh-2)<.01&&o.src==='Panoramax'){sy=sh*.3;sh*=.42} // 360도 사진은 지평선 둘레만 쓴다
  const k=Math.min(1,1400/sh,6000/iw),c=document.createElement('canvas');c.width=Math.round(iw*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(i,0,sy,iw,sh,0,0,c.width,c.height);
- const tiny=document.createElement('canvas');tiny.width=24;tiny.height=14;tiny.getContext('2d').drawImage(c,0,0,24,14);let b=null;if(cors)try{b=await findPeople(c)}catch(e){console.warn(e)}
+ const tiny=document.createElement('canvas');tiny.width=24;tiny.height=14;tiny.getContext('2d').drawImage(c,0,0,24,14);let b=null;if(cors)try{b=await findPeople(c,j)}catch(e){console.warn(e)}
  const f=SH/c.height;return{...o,c,tiny,w:c.width*f,auto:!!b,boxes:(b||[]).map(q=>({cx:(q.x+q.w/2)*f,cy:(q.y+q.h/2)*f,rx:Math.max(q.w*f*.68,14),ry:Math.max(q.h*f*.6,22)}))}}
-async function findPhoto(ft,city,p,k){const cs=(city||[]).slice(0,6);if(!cs.length)cs.push([ft.properties.e,p[0],p[1]]);let spare=null,tries=0;
- const go=async list=>{for(const o of shuffle(list.filter(o=>!seen.has(o.id)))){if(k!==token||tries>=4)return null;tries++;try{const r=await openPhoto(o);seen.add(o.id);if(r.boxes.length||!r.auto)return r;spare??=r}catch(e){console.warn('사진을 열지 못했습니다',e)}}return null};
- for(const c of cs){if(k!==token||tries>=4)break;const[a,b]=await Promise.all([panoramax(c).catch(()=>[]),commons(c,12,'street').catch(()=>[])]);const l=[...shuffle(a).slice(0,2),...shuffle(b).slice(0,3)];const r=await go(l);if(r)return r}
- if(!spare&&k===token){const l=(await commons(cs[0],150,'(street OR road OR town OR market)').catch(()=>[])).filter(o=>d3.geoContains(ft,o.at));const r=await go(l);if(r)return r}
- return spare}
+async function findPhoto(ft,city,p,j){const cs=(city||[]).slice(0,6);if(!cs.length)cs.push([ft.properties.e,p[0],p[1]]);let tries=0;
+ const ask=c=>Promise.all([panoramax(c).catch(()=>[]),commons(c,12,'street').catch(()=>[])]).then(([a,b])=>[...shuffle(a).slice(0,2),...shuffle(b).slice(0,3)]);
+ const go=async list=>{const l=shuffle(list.filter(o=>!seen.has(o.id))),get=o=>o&&!o.img&&(o.img=fetchPhoto(o),o.img.catch(()=>{}));
+  for(let i=0;i<l.length;i++){if(j.dead||tries>=4)return null;tries++;get(l[i]);if(tries<4)get(l[i+1]);try{const q=await openPhoto(l[i],j);if(j.dead)return null;if(q.boxes.length||!q.auto)return q;j.spare??=q}catch(e){console.warn('사진을 열지 못했습니다',e)}}return null};
+ const asked=cs.slice(0,3).map(ask);for(let i=0;i<cs.length;i++){if(j.dead||tries>=4)break;const q=await go(await(asked[i]||ask(cs[i])));if(q)return q}
+ if(!j.spare&&!j.dead){const l=(await commons(cs[0],150,'(street OR road OR town OR market)').catch(()=>[])).filter(o=>d3.geoContains(ft,o.at));const q=await go(l);if(q)return q}
+ return j.spare}
 
 /* ───────── 점수판 ───────── */
 const DG={0:'M22 6C6 6 5 30 6 40C8 60 32 60 34 38C36 18 32 4 20 6',1:'M10 16L22 5L21 56',2:'M7 16C10 2 34 2 32 20C30 34 12 42 6 55L36 53',3:'M8 9C20 1 34 8 30 19C27 27 18 28 15 28C28 27 37 36 32 47C27 58 11 57 5 48',4:'M24 5L5 38L36 37M27 22L26 57',5:'M33 6L12 7L9 28C20 21 35 27 34 41C32 57 13 59 5 49',6:'M29 5C12 14 4 34 8 46C13 60 34 57 33 42C32 28 13 28 8 42',7:'M6 8L34 7C24 24 18 40 15 57',8:'M31 12C24 1 8 5 10 17C12 28 33 30 33 44C32 60 7 60 7 44C8 31 30 26 31 12',9:'M32 18C28 4 8 6 8 20C9 34 29 33 32 18C33 32 30 46 24 57'};
@@ -485,7 +503,7 @@ function result(){board(true);$('board').querySelector('.scr').scrollTo(0,0);con
 [523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,.15,'triangle',i*.12));
  $('ba').innerHTML='<button class="btn sub">설정 바꾸기</button><button class="btn">같은 멤버로 한 번 더</button>';$('ba').children[0].onclick=quit;$('ba').children[1].onclick=begin}
 function begin(){G={p:0,r:0,names:Array.from({length:cfg.players},(_,i)=>(cfg.names[i]||'').trim()||`플레이어 ${i+1}`),score:Array.from({length:cfg.players},()=>Array(cfg.rounds).fill(null))};$('setup').hidden=true;turn()}
-function quit(){token++;stopAuto();loading('');photo=null;mode='idle';G=null;pick=null;cam.z=1;cam.lat=25;cam.roll=cam.v=0;spinning=false;layout();$('fog').style.opacity=0;for(const i of['hud','street','board','nation','pen'])$(i).setAttribute('hidden','');$('setup').hidden=false}
+function quit(){token++;dropJob();stopAuto();loading('');photo=null;mode='idle';G=null;pick=null;cam.z=1;cam.lat=25;cam.roll=cam.v=0;spinning=false;layout();$('fog').style.opacity=0;for(const i of['hud','street','board','nation','pen'])$(i).setAttribute('hidden','');$('setup').hidden=false}
 $('quit').onclick=quit;
 document.querySelector('form').onsubmit=e=>{e.preventDefault();audio();$('err').textContent='';realOn=$('mode')?.value==='real';if(realOn&&!navigator.onLine){$('err').textContent='인터넷에 연결하거나 그림 거리를 고르세요.';return}if(realOn)detector();begin()};
 
@@ -496,5 +514,6 @@ function loop(n){const dt=Math.min(.05,(n-lt)/1000);lt=n;
  if(spinG)spinG.gain.value=muted||mode!=='spin'?0:Math.min(.1,Math.abs(cam.v)/2600);
  if(mode==='idle'||mode==='spin'||mode==='land')drawGlobe();requestAnimationFrame(loop)}
 addEventListener('resize',()=>{size();if(art)drawStreet()});size();requestAnimationFrame(loop);
+setTimeout(()=>{if($('mode')?.value==='real'&&navigator.onLine&&!navigator.connection?.saveData)detector()},1200);
 }
 </script></body></html>

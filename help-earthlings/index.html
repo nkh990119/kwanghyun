@@ -74,6 +74,7 @@ small{font-size:.76em;margin-left:1px}
 @keyframes up{from{opacity:0;translate:0 40px}}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
 #map{position:fixed;inset:0;overflow:hidden;background:#dfe6ea;opacity:0}
+#map.fly{background:none}#map.fly::after{opacity:0}#map::after{transition:opacity .4s}
 #map .in{position:absolute;left:50%;top:50%;width:0;height:0;will-change:transform}
 #map .tl{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}#map img{position:absolute;width:256.5px;height:256.5px;max-width:none}
 #map .pin{position:absolute;left:50%;top:50%;width:54px;height:70px;margin:-68px 0 0 -27px;filter:drop-shadow(0 8px 6px rgba(0,0,0,.45))}#map .pin:not(.drop){visibility:hidden}#map .pin.drop{animation:pin .55s cubic-bezier(.3,1.5,.5,1)}@keyframes pin{from{translate:0 -70vh}}
@@ -158,7 +159,7 @@ details{font-size:15px}summary{cursor:pointer;min-height:24px;font-weight:700}de
  <details class="box"><summary>출처</summary>
   <p>위성사진 NASA Blue Marble (three-globe 수록본), 국경 Natural Earth, 도시 GeoNames (CC BY 4.0), 동네 지도와 거리 이름 © OpenStreetMap 기여자 (ODbL). 국경 표시는 자료를 따른 것입니다.</p><!--REAL--><p>거리 사진 Panoramax, Wikimedia Commons (사진마다 작가와 라이선스 표시), 사람 인식 YOLOX (Apache 2.0), ONNX Runtime Web. 배경음악은 이 게임을 위해 새로 만든 곡이며 악기 음원은 FluidR3 GM입니다.</p>
   <label for="mode">거리 화면</label><select id="mode" style="margin-top:5px"><option value="real" selected>실제 거리 사진 (키 필요 없음)</option><option value="art">그림 거리 (인터넷 없이)</option></select><!--/REAL-->
-  <p>동, 서, 남, 북을 돌리고 싶은 순서대로 누르세요(최대 10번). 길게 누를수록 많이 돕니다(최대 3초). 강도는 누를 때마다 50~100 사이에서 새로 정해지고, 1초에 강도만큼의 각도를 돕니다. 다 돌면 화면 정중앙으로 내려갑니다. 키보드 화살표와 Enter로도 됩니다. 바다에 멈추면 가장 가까운 나라로 갑니다. 그림 거리는 매번 새로 그리는 가상의 거리입니다.<!--REAL--> 실제 거리 사진은 자동으로 사람을 찾아 동그라미를 칩니다. 놓친 사람은 눌러서 더하고, 잘못 친 동그라미는 눌러서 지우세요. 360도 로드뷰를 먼저 찾고, 없으면 일반 거리 사진을 씁니다. 360도 화면은 끌어서 둘러보고, 휠이나 두 손가락으로 확대합니다.<!--/REAL--></p>
+  <p>동, 서, 남, 북을 돌리고 싶은 순서대로 누르세요(최대 10번). 길게 누를수록 많이 돕니다(최대 3초). 1초를 누르면 지구가 정확히 한 바퀴(360도) 돕니다. 다 돌면 멈춘 곳에서 가까운, 거리 사진이 있는 곳으로 바로 내려갑니다. 키보드 화살표와 Enter로도 됩니다. 바다에 멈추면 가장 가까운 나라로 갑니다. 그림 거리는 매번 새로 그리는 가상의 거리입니다.<!--REAL--> 실제 거리 사진은 자동으로 사람을 찾아 동그라미를 칩니다. 놓친 사람은 눌러서 더하고, 잘못 친 동그라미는 눌러서 지우세요. 360도 로드뷰를 먼저 찾고, 없으면 일반 거리 사진을 씁니다. 360도 화면은 끌어서 둘러보고, 휠이나 두 손가락으로 확대합니다.<!--/REAL--></p>
  </details>
 </form></div>
 
@@ -217,14 +218,13 @@ $('mute').onclick=()=>{muted=!muted;level();$('mute').textContent=muted?'소리 
 
 /* ───────── 화면 효과 ───────── */
 // 입자, 고리, 속도선, 화면 흔들림. 보여줄 것이 있을 때만 그린다
-const FX=(()=>{const c=$('fx'),x=c.getContext('2d'),P=[],R=[],calm=matchMedia('(prefers-reduced-motion:reduce)').matches;let on=false,last=0,warp=0,warpIn=false,wind=null,quake=0,lines=[],w,h,d;
+const FX=(()=>{const c=$('fx'),x=c.getContext('2d'),P=[],R=[],calm=matchMedia('(prefers-reduced-motion:reduce)').matches;let on=false,last=0,warp=0,warpIn=false,quake=0,lines=[],w,h,d;
  const rnd=(a,b)=>a+(b-a)*Math.random(),pick=a=>a[Math.random()*a.length|0],SC=.75;
  const fit=()=>{w=innerWidth;h=innerHeight;d=Math.min(devicePixelRatio||1,1.5);c.width=w*d;c.height=h*d};fit();addEventListener('resize',fit);
  const go=()=>{if(!on&&!calm){on=true;last=performance.now();requestAnimationFrame(draw)}};
  const add=o=>{if(P.length<700)P.push({life:1,age:0,g:0,drag:.98,rot:rnd(0,6.3),vr:rnd(-7,7),kind:'dot',...o})};
  const star=(r)=>{x.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,q=i%2?r*.28:r;x.lineTo(Math.cos(a)*q,Math.sin(a)*q)}x.closePath();x.fill()};
  function draw(n){const dt=Math.min(.04,(n-last)/1000);last=n;x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);x.lineCap='round';
-  if(wind){for(let i=0;i<wind.n;i++)if(Math.random()<dt*26){const v=rnd(900,1900)*wind.v,hor=wind.dx!==0;lines.push({x:hor?(wind.dx>0?-60:w+60):rnd(0,w),y:hor?rnd(0,h):(wind.dy>0?h+60:-60),vx:wind.dx*v,vy:-wind.dy*v,l:rnd(50,170),a:rnd(.15,.55)})}}
   lines=lines.filter(l=>{l.x+=l.vx*dt;l.y+=l.vy*dt;const s=Math.hypot(l.vx,l.vy);x.strokeStyle=`rgba(190,220,255,${l.a})`;x.lineWidth=2;x.beginPath();x.moveTo(l.x,l.y);x.lineTo(l.x-l.vx/s*l.l,l.y-l.vy/s*l.l);x.stroke();return l.x>-300&&l.x<w+300&&l.y>-300&&l.y<h+300});
   if(warp>.01){const m=Math.hypot(w,h)/2,k=Math.round(90*warp);for(let i=0;i<k;i++){const a=rnd(0,TAU),r0=rnd(.32,1)*m,l=rnd(40,220)*warp;x.strokeStyle=pick([`rgba(255,255,255,${.7*warp})`,`rgba(150,205,255,${.7*warp})`,`rgba(255,226,140,${.6*warp})`]);x.lineWidth=rnd(1,3.4);x.beginPath();x.moveTo(warpIn.x+Math.cos(a)*r0,warpIn.y+Math.sin(a)*r0);x.lineTo(warpIn.x+Math.cos(a)*(r0+l),warpIn.y+Math.sin(a)*(r0+l));x.stroke()}
    const g=x.createRadialGradient(warpIn.x,warpIn.y,m*.35,warpIn.x,warpIn.y,m*1.1);g.addColorStop(0,'rgba(6,14,40,0)');g.addColorStop(1,`rgba(6,14,40,${.62*warp})`);x.fillStyle=g;x.fillRect(0,0,w,h)}
@@ -232,7 +232,7 @@ const FX=(()=>{const c=$('fx'),x=c.getContext('2d'),P=[],R=[],calm=matchMedia('(
   for(let i=P.length;i--;){const p=P[i];p.age+=dt;const t=p.age/p.life;if(t>=1){P.splice(i,1);continue}if(t<0)continue;const f=Math.pow(p.drag,dt*60);p.vx*=f;p.vy=p.vy*f+p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.vr*dt;
    x.globalAlpha=Math.min(1,(1-t)*2.2);x.fillStyle=p.c;x.save();x.translate(p.x,p.y);if(p.kind==='paper'){x.rotate(p.rot);x.scale(1,Math.cos(p.rot*1.7));x.fillRect(-p.r,-p.r*.6,p.r*2,p.r*1.2)}else if(p.kind==='star'){x.rotate(p.rot*.3);star(p.r*(1-t*.5)*1.6)}else{x.beginPath();x.arc(0,0,p.r*(1-t*.6),0,TAU);x.fill()}x.restore()}
   x.globalAlpha=1;if(quake>.2){quake*=Math.pow(.001,dt*1.6);const q=quake;for(const i of SH)$(i).style.translate=`${rnd(-q,q)}px ${rnd(-q,q)}px`}else if(quake){quake=0;for(const i of SH)$(i).style.translate=''}
-  if(P.length||R.length||lines.length||wind||warp>.01||quake)requestAnimationFrame(draw);else{on=false;x.clearRect(0,0,w,h)}}
+  if(P.length||R.length||lines.length||warp>.01||quake)requestAnimationFrame(draw);else{on=false;x.clearRect(0,0,w,h)}}
  const SH=['gl','ov','map','sv','board'],COL={n:['#5b6477','#aab4c8','#fff'],s:['#ff5468','#ffb0ba','#ffd23e'],e:['#4b8dff','#a9ccff','#fff'],w:['#fff','#dfe6f5','#ffd23e']},FEST=['#e0213a','#ffd23e','#1c62d1','#2fb57a','#ff8a3d','#fff'];
  const mid=e=>{const b=e.getBoundingClientRect();return[b.left+b.width/2,b.top+b.height/2]};
  const burst=(X,Y,n,cs,o={})=>{for(let i=0;i<n;i++){const a=o.a===undefined?rnd(0,TAU):o.a+rnd(-(o.sp||.6),o.sp||.6),v=rnd(.25,1)*(o.v||380);add({x:X,y:Y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:rnd(2,o.r||5),c:pick(cs),life:rnd(.4,1)*(o.life||.9),g:o.g||0,drag:o.drag||.95,kind:o.kind||(Math.random()<.35?'star':'dot')})}go()};
@@ -240,7 +240,6 @@ const FX=(()=>{const c=$('fx'),x=c.getContext('2d'),P=[],R=[],calm=matchMedia('(
  return{burst,ring,FEST,
   hold(k,g){const[X,Y]=mid($(k)),q={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]}[k];for(let i=0;i<1+g*4;i++)if(Math.random()<.3+g*.6){const a=rnd(0,TAU),D=rnd(70,130)+g*50;add({x:X+Math.cos(a)*D,y:Y+Math.sin(a)*D,vx:-Math.cos(a)*D*2.2+q[0]*30,vy:-Math.sin(a)*D*2.2+q[1]*30,r:rnd(1.5,3+g*3),c:pick(COL[k]),life:.42,drag:.99,kind:Math.random()<.3?'star':'dot'})}go()},
   release(k,g){const[X,Y]=mid($(k)),a={n:-Math.PI/2,s:Math.PI/2,e:0,w:Math.PI}[k];burst(X,Y,12+g*38,COL[k],{a,sp:.75,v:260+g*620,r:3+g*5,kind:'paper',g:420,life:1.1,drag:.96});ring(X,Y,60+g*110,COL[k][0])},
-  wind(dx,dy,v){wind=v?{dx,dy,v,n:3+v*7}:null;go()},
   warp(v,X=CX,Y=CY){warp=calm?0:v;warpIn={x:X,y:Y};if(v>.01)go()},
   quake(v){if(!calm){quake=v;go()}},
   hit(X,Y,big=1){burst(X,Y,30*big,['#fff','#ffd23e','#9fd0ff','#ff8a9a'],{v:520*big,r:5,life:1});ring(X,Y,150*big,'#fff');ring(X,Y,240*big,'#ffd23e',{wait:.1,w:4});this.quake(7*big)},
@@ -248,7 +247,7 @@ const FX=(()=>{const c=$('fx'),x=c.getContext('2d'),P=[],R=[],calm=matchMedia('(
   party(n=150){for(let i=0;i<n;i++)add({x:rnd(0,w),y:rnd(-h*.6,-10),vx:rnd(-60,60),vy:rnd(120,320),r:rnd(4,8),c:pick(FEST),life:rnd(2.4,4.4),g:70,drag:.995,kind:'paper'});for(let i=0;i<5;i++)setTimeout(()=>{const X=rnd(w*.15,w*.85),Y=rnd(h*.12,h*.45);burst(X,Y,46,[pick(FEST),'#fff','#ffd23e'],{v:460,r:4,g:160,life:1.3});ring(X,Y,110,pick(FEST))},i*380);go()},
   dust(){if(P.length<60){add({x:rnd(0,w),y:rnd(0,h),vx:rnd(-14,14),vy:rnd(-22,-6),r:rnd(.8,2.2),c:pick(['#fff','#a9ccff','#ffe08a']),life:rnd(1.6,3.4),drag:1,kind:Math.random()<.25?'star':'dot'});go()}},
   meteor(){const X=rnd(w*.2,w*1.1),v=rnd(700,1100);lines.push({x:X,y:-20,vx:-v,vy:v*.55,l:rnd(120,240),a:.75});go()},
-  off(){wind=null;warp=0;P.length=R.length=0;lines=[]}}})();
+  off(){warp=0;P.length=R.length=0;lines=[]}}})();
 
 /* ───────── 지구본 ───────── */
 const topo=DATA.w,FE=topojson.feature(topo,topo.objects.countries).features;
@@ -305,20 +304,20 @@ function drawGlobe(){const R=R0*cam.z;
 /* ───────── 턴 진행 ───────── */
 // 동서남북: 화면에서 지구 표면이 움직이는 방향 (동=오른쪽, 서=왼쪽, 남=아래, 북=위)
 const DIR={n:['북',0,1],e:['동',1,0],s:['남',0,-1],w:['서',-1,0]},MAX=10,LONG=3; // 최대 10번, 한 번에 최대 3초
-let G=null,taps=[],spinning=false,token=0,powers=[],job=null,jobT=0;
+let G=null,taps=[],spinning=false,token=0,job=null,jobT=0;
 // 누르고 있는 동안에만 그 방향의 색이 남고 살짝 커진다. 떼면 누른 시간이 패턴에 들어간다
 function press(k){if(mode!=='spin'||spinning)return;$('fold').classList.add('press');for(const q in DIR)$(q).classList.toggle('on',q===k)}
 function release(){$('fold').classList.remove('press','full');for(const q in DIR)$(q).classList.remove('on')}
-const secs=t=>clamp(Math.round(t/100)/10,.2,LONG);
+const secs=t=>clamp(Math.round(t/10)/100,.05,LONG);
 let hold=null; // 지금 누르고 있는 방향 {k, t0}
 function down(k){if(mode!=='spin'||spinning||hold)return;if(taps.length>=MAX){$('seq').firstElementChild.textContent=`${MAX}번까지 넣을 수 있어요`;return}
  clearTimeout(jobT);press(k);const h=hold={k,t0:performance.now(),full:false};tone({n:523,e:587,s:392,w:440}[k],.12,.1,'triangle');
- const f=()=>{if(hold!==h)return;const t=secs(performance.now()-h.t0);$(k).style.setProperty('--g',Math.min(1,(performance.now()-h.t0)/LONG/1000));FX.hold(k,t/LONG);$(k).querySelector('b').textContent=t.toFixed(1)+'초';if(t>=LONG&&!h.full){h.full=true;$('fold').classList.add('full');tone(880,.12,.1,'triangle')}requestAnimationFrame(f)};f()}
+ const f=()=>{if(hold!==h)return;const t=secs(performance.now()-h.t0);$(k).style.setProperty('--g',Math.min(1,(performance.now()-h.t0)/LONG/1000));FX.hold(k,t/LONG);$(k).querySelector('b').textContent=t.toFixed(2)+'초';if(t>=LONG&&!h.full){h.full=true;$('fold').classList.add('full');tone(880,.12,.1,'triangle')}requestAnimationFrame(f)};f()}
 function up(save=true){const h=hold;hold=null;release();if(!h)return;$(h.k).querySelector('b').textContent='';$(h.k).style.setProperty('--g',0);if(!save||mode!=='spin'||spinning)return;const sec=secs(performance.now()-h.t0);taps.push({k:h.k,s:sec});FX.release(h.k,sec/LONG);planSoon();pad()}
 function drop(){taps.pop();planSoon();pad()}
 // cur: 지금 돌고 있는 순서. 입력 중에는 -1
 function pad(cur=-1){for(const k in DIR)$(k).disabled=spinning;$('land').disabled=spinning||!taps.length;$('undo').hidden=spinning||!taps.length;
- $('seq').firstElementChild.innerHTML=taps.length?taps.map((q,i)=>`<span class="${i===cur?'cur':i<cur?'old':''}">${DIR[q.k][0]}<small>${q.s.toFixed(1)}</small></span>`).join('-<wbr>'):'길게 누를수록 많이 돌아요'}
+ $('seq').firstElementChild.innerHTML=taps.length?taps.map((q,i)=>`<span class="${i===cur?'cur':i<cur?'old':''}">${DIR[q.k][0]}<small>${q.s.toFixed(2)}</small></span>`).join('-<wbr>'):'길게 누를수록 많이 돌아요'}
 for(const k in DIR){const b=$(k);b.innerHTML=`<span>${DIR[k][0]}<b></b></span>`;b.setAttribute('aria-label',DIR[k][0]+'쪽, 누르고 있는 시간만큼 돌기');
  b.onpointerdown=e=>{if(e.button)return;e.preventDefault();b.setPointerCapture(e.pointerId);down(k)};b.onpointerup=()=>up();b.onpointercancel=()=>up();b.oncontextmenu=e=>e.preventDefault();
  b.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();if(!e.repeat)down(k)}};b.onkeyup=e=>{if(e.key===' '||e.key==='Enter')up()}}
@@ -327,32 +326,41 @@ const KEY={ArrowUp:'n',ArrowDown:'s',ArrowLeft:'w',ArrowRight:'e'};
 addEventListener('keydown',e=>{if(mode!=='spin'||spinning)return;if(KEY[e.key]){e.preventDefault();if(!e.repeat)down(KEY[e.key])}else if(e.key==='Backspace'){e.preventDefault();drop()}else if(e.key==='Enter'&&!e.target.closest('button')&&taps.length)spin()});
 addEventListener('keyup',e=>{if(KEY[e.key]&&hold?.k===KEY[e.key])up()});addEventListener('blur',()=>up(false));
 // 화면 축을 기준으로 지구본을 굴린다. 극지방을 넘어가도 끊기지 않는다
-function roll(dx,dy,deg){const a=deg*RAD,l=cam.lon*RAD,f=cam.lat*RAD,cl=Math.cos(l),sl=Math.sin(l),cf=Math.cos(f),sf=Math.sin(f),R=Math.cos(cam.roll),S=Math.sin(cam.roll);
- const mix=(p,q,x,y)=>p.map((v,i)=>v*x+q[i]*y),dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],E=[-sl,cl,0],N=[-sf*cl,-sf*sl,cf];let c=[cf*cl,cf*sl,sf],u=mix(N,E,R,S);const x=mix(E,N,R,-S);
- if(dx)c=mix(c,x,Math.cos(a),-dx*Math.sin(a));else{const c0=c;c=mix(c0,u,Math.cos(a),-dy*Math.sin(a));u=mix(u,c0,Math.cos(a),dy*Math.sin(a))}
- const f2=Math.asin(clamp(c[2],-1,1)),l2=Math.atan2(c[1],c[0]);cam.lat=f2/RAD;cam.lon=l2/RAD;cam.roll=Math.atan2(dot(u,[-Math.sin(l2),Math.cos(l2),0]),dot(u,[-Math.sin(f2)*Math.cos(l2),-Math.sin(f2)*Math.sin(l2),Math.cos(f2)]))}
-async function spin(){if(spinning||hold||mode!=='spin'||!taps.length)return;release();spinning=true;plan();const k=token,total=taps.length,sum=taps.reduce((a,q)=>a+q.s,0),fast=Math.min(1,9/(sum*.75+total*.35));
- for(let i=0;i<total;i++){const{k:d,s:sec}=taps[i],[name,dx,dy]=DIR[d],power=powers[i],ms=(350+sec*750)*fast;pad(i);say(`${name}! ${sec.toFixed(1)}초, 강도 ${power}`,`${total}번 중 ${i+1}번째`);whoosh(ms/1000*1.25,.2+power/450,dx);
-  FX.wind(dx,dy,.35+power/160);FX.quake(1.5+power/40);let was=0;await tween(ms,t=>{if(t>.6)FX.wind(0,0,0);const now=power*sec*(1-(1-t)**2.4);cam.v=(now-was)*60;roll(dx,dy,now-was);was=now});if(k!==token)return;await wait(ms*.12);if(k!==token)return}
- FX.wind(0,0,0);cam.v=0;await wait(250);if(k===token)touchdown()}
+const dot3=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],mix3=(p,q,x,y)=>p.map((v,i)=>v*x+q[i]*y),cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+// 자세: 화면 정중앙이 가리키는 곳 c, 화면 위쪽 u
+function pose(o=cam){const l=o.lon*RAD,f=o.lat*RAD,cl=Math.cos(l),sl=Math.sin(l),cf=Math.cos(f),sf=Math.sin(f);return{c:[cf*cl,cf*sl,sf],u:mix3([-sf*cl,-sf*sl,cf],[-sl,cl,0],Math.cos(o.roll),Math.sin(o.roll))}}
+function setPose(c,u){const f=Math.asin(clamp(c[2],-1,1)),l=Math.atan2(c[1],c[0]);cam.lat=f/RAD;cam.lon=l/RAD;cam.roll=Math.atan2(dot3(u,[-Math.sin(l),Math.cos(l),0]),dot3(u,[-Math.sin(f)*Math.cos(l),-Math.sin(f)*Math.sin(l),Math.cos(f)]))}
+function roll(dx,dy,deg){const a=deg*RAD,{c,u}=pose();if(dx)setPose(mix3(c,cross3(c,u),Math.cos(a),-dx*Math.sin(a)),u);else setPose(mix3(c,u,Math.cos(a),-dy*Math.sin(a)),mix3(u,c,Math.cos(a),dy*Math.sin(a)))}
+// 자세 A를 B로 옮기는 가장 짧은 회전. 0~1만큼 적용하는 함수를 돌려준다
+function toward(A,B){const a=[A.c,A.u,cross3(A.c,A.u)],b=[B.c,B.u,cross3(B.c,B.u)],m=[0,1,2].map(i=>[0,1,2].map(j=>b[0][i]*a[0][j]+b[1][i]*a[1][j]+b[2][i]*a[2][j])),tr=m[0][0]+m[1][1]+m[2][2];
+ const q=[1+tr,1+2*m[0][0]-tr,1+2*m[1][1]-tr,1+2*m[2][2]-tr],k=q.indexOf(Math.max(...q)),S=[m[2][1]-m[1][2],m[0][2]-m[2][0],m[1][0]-m[0][1]];
+ let w=k?S[k-1]:q[0],v=k?[0,1,2].map(i=>i===k-1?q[k]:m[i][k-1]+m[k-1][i]):S;const n=Math.hypot(w,...v)*(w<0?-1:1);w/=n;v=v.map(x=>x/n);const sn=Math.hypot(...v),ax=sn>1e-9?v.map(x=>x/sn):[0,0,1],ang=2*Math.atan2(sn,w);
+ const turn=(p,t)=>{const C=Math.cos(ang*t),D=Math.sin(ang*t),d=dot3(ax,p)*(1-C),x=cross3(ax,p);return p.map((v,i)=>v*C+x[i]*D+ax[i]*d)};return{ang,go:(o,t)=>setPose(turn(o.c,t),turn(o.u,t))}}
+// 마지막 회전이 느려지는 동안 거리 사진이 있는 곳으로 자연스럽게 휘어 들어가 그 자리에서 멈춘다
+async function spin(){if(spinning||hold||mode!=='spin'||!taps.length)return;release();spinning=true;FX.off();plan();const k=token,j=job,total=taps.length,all=taps.reduce((a,q)=>a+q.s,0),fast=Math.min(1,9/(all*.85+total*.35));
+ const end=pose({lon:j.raw[0],lat:j.raw[1],roll:j.roll});let goal=null;const aim=()=>{if(!goal&&j.at)goal=toward(end,pose({lon:j.at[0],lat:j.at[1],roll:0}));return goal};
+ for(let i=0;i<total;i++){const{k:d,s:sec}=taps[i],[name,dx,dy]=DIR[d],ms=(300+sec*850)*fast,last=i===total-1;pad(i);say(`${name}! ${sec.toFixed(2)}바퀴`,`${total}번 중 ${i+1}번째`);whoosh(ms/1000*1.25,.36,dx);
+  const base={lon:cam.lon,lat:cam.lat,roll:cam.roll};let was=0,t0=-1;await tween(last?ms+500:ms,t=>{const now=360*sec*(1-(1-t)**2.4);cam.v=(now-was)*60;was=now;Object.assign(cam,base);roll(dx,dy,now);if(last){if(t0<0&&t<.55&&aim())t0=t;if(t0>=0)goal.go(pose(),ease((t-t0)/(1-t0)))}});if(k!==token)return;if(last&&t0>=0)j.there=true;if(!last){await wait(ms*.1);if(k!==token)return}}
+ cam.v=0;if(!j.there){if(!j.at){say('내려갈 거리를 찾는 중');await Promise.race([j.photo,wait(9000)]);if(k!==token)return;j.at??=(j.spare?.at||j.p)}aim();const from=pose();say('');await tween(500+goal.ang*420,t=>goal.go(from,ease(t)));if(k!==token)return}
+ cam.lon=j.at[0];cam.lat=j.at[1];cam.roll=0;await wait(150);if(k===token)touchdown()}
 function say(a,b){$('say').children[0].textContent=a;$('say').children[1].textContent=b||''}
 function chips(){$('chips').innerHTML=G.names.map((n,i)=>`<div class="chip${i===G.p?' on':''}">${esc(n)}<b>${sum(i)}</b></div>`).join('');const c=$('chips').children[G.p];$('chips').scrollLeft=c.offsetLeft-60}
 const sum=i=>G.score[i].reduce((a,b)=>a+(b??0),0);
-function turn(){token++;FX.off();hideMap();$('nation').classList.remove('road');dropJob();powers=Array.from({length:MAX},()=>50+Math.floor(Math.random()*51));mode='spin';layout();spinning=false;taps=[];hold=null;pick=null;cam.z=1;cam.roll=cam.v=0;cam.lon=Math.random()*360-180;cam.lat=Math.random()*80-40;
+function turn(){token++;FX.off();hideMap();$('nation').classList.remove('road');dropJob();mode='spin';layout();spinning=false;taps=[];hold=null;pick=null;cam.z=1;cam.roll=cam.v=0;cam.lon=Math.random()*360-180;cam.lat=Math.random()*80-40;
  $('board').hidden=$('street').hidden=$('nation').hidden=true;$('hud').hidden=$('pad').hidden=false;$('fog').style.opacity=0;chips();pad();say(G.names[G.p]+' 차례',`${G.r+1}번째 게임 (전체 ${cfg.rounds}게임) · 돌릴 순서를 정하세요`)}
 function nearestVertex(p){let best=9,bp,bf;const cx=Math.cos(p[1]*RAD);const f=(c,ft)=>{for(const q of c){const s1=Math.sin((q[1]-p[1])*RAD/2),s2=Math.sin((q[0]-p[0])*RAD/2),a=s1*s1+cx*Math.cos(q[1]*RAD)*s2*s2;if(a<best){best=a;bp=q;bf=ft}}};
  for(const ft of FE){const g=ft.geometry;if(!g)continue;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)f(poly[0],ft)}return[bp,bf]}
 const tween=(ms,fn)=>new Promise(res=>{const t0=performance.now(),k=token;const f=n=>{if(k!==token)return;const t=clamp((n-t0)/ms,0,1);fn(t);t<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)});
 // ── 미리 준비하기 ──
-// 강도(powers)가 이미 정해져 있으므로 입력한 순서만 알면 도착지를 알 수 있다.
+// 누른 시간만큼 정확히 돌기 때문에 입력한 순서만 알면 도착지를 알 수 있다.
 // 입력이 잠깐 멈추면 도착지를 계산해 그곳의 사진과 사람 인식을 먼저 끝내 둔다. 화면에는 알리지 않는다.
 function dropJob(){clearTimeout(jobT);if(job)job.dead=true;job=null}
 function planSoon(){clearTimeout(jobT);jobT=setTimeout(()=>{if(mode==='spin'&&!spinning)plan()},450)}
 function plan(){clearTimeout(jobT);const key=taps.map(q=>q.k+q.s).join();if(job&&job.key===key)return;dropJob();if(!key)return;
- const keep={lon:cam.lon,lat:cam.lat,roll:cam.roll};taps.forEach((q,i)=>roll(DIR[q.k][1],DIR[q.k][2],powers[i]*q.s));const raw=[((cam.lon+540)%360+360)%360-180,cam.lat];Object.assign(cam,keep);
+ const keep={lon:cam.lon,lat:cam.lat,roll:cam.roll};taps.forEach(q=>roll(DIR[q.k][1],DIR[q.k][2],360*q.s));const raw=[((cam.lon+540)%360+360)%360-180,cam.lat];const rollEnd=cam.roll;Object.assign(cam,keep);
  let p=raw,ft=FE.find(f=>d3.geoContains(f,p)),sea=false;if(!ft){sea=true;[p,ft]=nearestVertex(p)}
- const j=job={key,raw,p,ft,sea,dead:false,spare:null,ready:false,city:nearCity(ft.properties.a,p)};
- if(realOn)j.photo=findPhoto(ft,j.city,p,j).catch(()=>null).then(f=>{if(f&&!j.dead)roadOf(f);j.ready=true;return f})}
+ const j=job={key,raw,roll:rollEnd,at:null,p,ft,sea,dead:false,spare:null,ready:false,city:nearCity(ft.properties.a,p)};
+ if(realOn)j.photo=findPhoto(ft,j.city,p,j).catch(()=>null).then(f=>{if(f&&!j.dead)roadOf(f);j.ready=true;j.at=f?.at||p;return f});else j.at=p}
 // 사진 좌표의 거리 이름. 고른 사진 한 장만 묻고, 같은 곳은 다시 묻지 않는다. 안 되면 예비 서비스, 그래도 안 되면 도시 이름만 쓴다
 const roads=new Map();let asked1=0;
 function roadOf(f){if(f.road)return f.road;const key=f.at.map(v=>v.toFixed(4)).join();if(roads.has(key))return f.road=roads.get(key);
@@ -367,38 +375,36 @@ const rush=(ms,fn,power=1,X=CX,Y=CY)=>tween(ms,t=>{const a=.2,q=t<a?-.09*Math.si
 
 /* ── 동네 지도 (OpenStreetMap) ── 지금 보여줄 곳의 화면만큼만 받는다 */
 let area=null;
-function hideMap(){const m=$('map');m.hidden=true;m.style.opacity=0;m.style.clipPath='';m.querySelector('.in').innerHTML='';m.querySelector('.pin').classList.remove('drop');area=null}
-function openMap([lon,lat]){hideMap();const m=$('map'),box=m.querySelector('.in'),far=13,near=16,S0=1.15,S1=1.5,all=[],late=[];
- for(const[z,scale]of[[far,S0],[near,S1]]){const n=2**z,X=(lon+180)/360*n,f=clamp(lat,-85,85)*RAD,Y=(1-Math.log(Math.tan(f)+1/Math.cos(f))/Math.PI)/2*n,L=document.createElement('div');L.className='tl';const hx=W/2/256/scale,hy=H/2/256/scale;
-  for(let y=Math.floor(Y-hy);y<=Math.floor(Y+hy);y++)for(let x=Math.floor(X-hx);x<=Math.floor(X+hx);x++){if(y<0||y>=n)continue;const i=new Image();i.alt='';i.style.left=(x-X)*256+'px';i.style.top=(y-Y)*256+'px';all.push(new Promise(ok=>{i.onload=()=>ok(z);i.onerror=()=>{i.remove();ok(0)}}));const u=`https://tile.openstreetmap.org/${z}/${(x%n+n)%n}/${y}.png`;if(z===far)i.src=u;else late.push(()=>i.src=u);L.append(i)}
-  box.append(L)}
- const a=area={ok:false,view(t){const s=2**(far+Math.log2(S0)+(near+Math.log2(S1)-far-Math.log2(S0))*t);[...box.children].forEach((L,i)=>{const z=i?near:far;L.style.transform=`scale(${s/2**z})`;if(i)L.style.opacity=clamp((t-.25)*3,0,1)})}};a.view(0);
- const first=all.slice(0,box.firstChild.children.length);let got=0;first.forEach(q=>q.then(v=>{if(v)got++}));a.ready=Promise.race([Promise.all(first),wait(7000)]).then(()=>{if(area===a)late.forEach(f=>f());return a.ok=got>first.length*.6});return a}
-async function touchdown(){mode='land';const k=token,{raw,p,ft,sea,city}=job,j=job;$('pad').hidden=true;
- if(Math.abs(cam.roll)>.02){const a=cam.roll;say('지구본을 바로 세우는 중');await tween(300+Math.abs(a)*220,t=>cam.roll=a*(1-ease(t)));if(k!==token)return}cam.roll=0;cam.lon=raw[0];cam.lat=raw[1];
- if(sea){say('바다에 멈췄어요!',`가장 가까운 ${ro(ft.properties.k)} 갑니다`);const a=cam.lon,b=cam.lat;let dx=((p[0]-a+540)%360+360)%360-180;await wait(700);if(k!==token)return;await tween(1100,t=>{cam.lon=a+dx*ease(t);cam.lat=lerp(b,p[1],ease(t))});cam.lon=p[0]}
- else say('여기다!');FX.hit(CX,CY,.7);
- if(k!==token)return;
+function hideMap(){const m=$('map');m.hidden=true;m.style.opacity=0;m.style.clipPath='';m.querySelector('.in').innerHTML='';m.querySelector('.pin').classList.remove('drop');m.classList.remove('fly');area=null}
+// 지구본과 같은 배율에서 시작해 단계별 지도를 겹쳐 가며 이어서 확대한다. L은 지도 배율(1 커지면 두 배)
+const TOWN=13.6,ROAD=16.9,globeL=(z,lat)=>Math.log2(R0*z*TAU*Math.cos(lat*RAD)/256);
+function openMap(at){hideMap();const[lon,lat]=at,m=$('map'),box=m.querySelector('.in'),need=[],late=[],f=clamp(lat,-85,85)*RAD;
+ const layers=[[7,1.4],[10,1.9],[13,1],[16,1.1]].map(([z,s])=>{const n=2**z,X=(lon+180)/360*n,Y=(1-Math.log(Math.tan(f)+1/Math.cos(f))/Math.PI)/2*n,el=document.createElement('div');el.className='tl';el.style.opacity=0;const off=z<11?Math.abs(H/2-CY)*.7:0,hx=W/2/256/s,hy=(H/2+off)/256/s;
+  for(let y=Math.floor(Y-hy);y<=Math.floor(Y+hy);y++)for(let x=Math.floor(X-hx);x<=Math.floor(X+hx);x++){if(y<0||y>=n)continue;const i=new Image();i.alt='';i.style.left=(x-X)*256+'px';i.style.top=(y-Y)*256+'px';const u=`https://tile.openstreetmap.org/${z}/${(x%n+n)%n}/${y}.png`,p=new Promise(ok=>{i.onload=()=>ok(1);i.onerror=()=>{i.remove();ok(0)}});if(z<16){need.push(p);i.src=u}else late.push(()=>i.src=u);el.append(i)}
+  box.append(el);return{z,el,from:z+Math.log2(s)}});
+ // 바깥 지도는 가려진 뒤에 감춘다
+ const a=area={at,ok:false,view(L,X=W/2,Y=H/2){box.style.left=X+'px';box.style.top=Y+'px';for(const q of layers){q.el.style.transform=`scale(${2**(L-q.z)})`;q.el.style.opacity=clamp((L-q.from)*2.2,0,1);q.el.style.display=L<q.from-.1||L>q.z+5.6?'none':''}}};
+ let got=0;need.forEach(q=>q.then(v=>got+=v));a.ready=Promise.race([Promise.all(need),wait(7000)]).then(()=>{if(area===a)late.forEach(f=>f());return a.ok=got>need.length*.7});return a}
+async function touchdown(){mode='land';const k=token,{ft,sea,at}=job,j=job;$('pad').hidden=true;say('');FX.hit(CX,CY,.7);
  // 1단계: 나라가 보일 만큼 확대
- let far=0;const g=ft.geometry;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)for(let i=0;i<poly[0].length;i+=3)far=Math.max(far,Math.min(d3.geoDistance(p,poly[0][i]),1.2));
- let z1=clamp(.85/Math.sin(Math.min(far,1.2)),1.7,9);pick=ft;pickA=0;whoosh(1.4,.28);await rush(1250,t=>{cam.z=Math.exp(Math.log(z1)*t);pickA=clamp(t*2-.6,0,1)},.75);if(k!==token)return;FX.hit(CX,CY,1);
- say('');$('n1').textContent=sea?'바다에서 가장 가까운 나라':'화면 정중앙에 있는 나라';$('n2').textContent=ft.properties.k;$('n3').textContent=city?`${city[0][0]} 부근`:ft.properties.e;$('nation').hidden=false;[523,659,784].forEach((f,i)=>tone(f,.4,.12,'triangle',i*.09));
- await wait(1100);if(k!==token)return;
- // 사진이 아직이면 나라 화면에서 마저 기다렸다가, 준비된 다음에 줌인한다
- if(realOn&&!j.ready){await Promise.race([j.photo,wait(j.spare?600:9000)]);if(k!==token)return}
- let shown=false;const found=realOn?(j.ready?j.photo:j.spare?Promise.resolve(j.spare):Promise.race([j.photo,wait(12000).then(()=>j.spare)])):null;
- // 거리 이름을 보여주며 사진을 찍은 실제 위치로 옮겨 간다
- if(found){const f=await Promise.race([found,wait(200)]);if(k!==token)return;const m=f&&openMap(f.at);const road=f&&await Promise.race([roadOf(f),wait(1500)]);if(k!==token)return;
-  if(f){f.addr=road||null;const c=$('nation');c.hidden=true;void c.offsetWidth;$('n1').textContent=ft.properties.k+(road?.area?' '+road.area:'');$('n2').textContent=road?.name||f.place;$('n3').textContent=road?.name?'이 거리로 내려갑니다':'부근으로 내려갑니다';c.classList.add('road');c.hidden=false;[587,784].forEach((v,i)=>tone(v,.35,.11,'triangle',i*.09));
-   // 2단계: 지구본에서 그 동네로 파고든 뒤, 지도 위에서 거리까지 한 번 더 확대한다
-   const a=cam.lon,b=cam.lat,dx=((f.at[0]-a+540)%360+360)%360-180;await tween(650,t=>{const e=ease(t);cam.lon=a+dx*e;cam.lat=lerp(b,f.at[1],e)});if(k!==token)return;
-   const ok=await m.ready;if(k!==token)return;if(ok){shown=true;const M=$('map');M.hidden=false;whoosh(1.6,.4);await rush(1150,(q,t)=>{cam.z=z1*Math.exp(Math.log(26/z1+1)*q);pickA=1-clamp(t*1.6,0,1);const u=clamp((t-.42)/.58,0,1),v=1-(1-u)**2.6;M.style.opacity=clamp(u*5,0,1);M.style.clipPath=`circle(${v*Math.hypot(W,H)*.62}px at ${lerp(CX,W/2,v)}px ${lerp(CY,H/2,v)}px)`},1);if(k!==token)return;M.style.clipPath='';
+ let far=0;const g=ft.geometry;for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)for(let i=0;i<poly[0].length;i+=3)far=Math.max(far,Math.min(d3.geoDistance(at,poly[0][i]),1.2));
+ const found=realOn?(j.ready?j.photo:j.spare?Promise.resolve(j.spare):Promise.race([j.photo,wait(12000).then(()=>j.spare)])):null;let map=null;found?.then(f=>{if(f&&k===token&&!j.dead){map=openMap(f.at);if(!f.road)roadOf(f)}});
+ const z1=clamp(.85/Math.sin(Math.min(far,1.2)),1.7,9),near=nearCity(ft.properties.a,at);pick=ft;pickA=0;whoosh(1.4,.28);await rush(1250,t=>{cam.z=Math.exp(Math.log(z1)*t);pickA=clamp(t*2-.6,0,1)},.75);if(k!==token)return;FX.hit(CX,CY,1);
+ $('n1').textContent=sea?'바다에서 가장 가까운 나라':'도착한 나라';$('n2').textContent=ft.properties.k;$('n3').textContent=near?`${near[0][0]} 부근`:ft.properties.e;$('nation').hidden=false;[523,659,784].forEach((f,i)=>tone(f,.4,.12,'triangle',i*.09));
+ await wait(1100);if(k!==token)return;let shown=false;
+ if(found){const f=await found;if(k!==token)return;const road=f&&await Promise.race([roadOf(f),wait(1500)]);if(k!==token)return;
+  if(f){f.addr=road||null;const c=$('nation'),ok=await map.ready;if(k!==token)return;c.hidden=true;void c.offsetWidth;$('n1').textContent=ft.properties.k+(road?.area?' '+road.area:'');$('n2').textContent=road?.name||f.place;$('n3').textContent=road?.name?'이 거리로 내려갑니다':'부근으로 내려갑니다';c.classList.add('road');c.hidden=false;[587,784].forEach((v,i)=>tone(v,.35,.11,'triangle',i*.09));
+   // 도착 지점이 바뀌었을 때만(사진을 늦게 찾은 경우) 확대하면서 함께 맞춘다
+   const go=toward(pose(),pose({lon:f.at[0],lat:f.at[1],roll:0})),from=pose();
+   if(ok){shown=true;const M=$('map'),L0=globeL(z1,f.at[1]);M.style.opacity=1;M.hidden=false;map.view(0);M.classList.add('fly');whoosh(2.7,.42);
+    // 2단계: 지구본에서 동네까지 한 번에 파고든다. 배율이 일정하게 커지다가 끝에서 부드럽게 멈춘다
+    await tween(2700,t=>{const q=t<.14?-.035*Math.sin(t/.14*Math.PI):1-(1-(t-.14)/.86)**2.3*(1+1.3*(t-.14)/.86),L=lerp(L0,TOWN,q),c=clamp((L-L0)/3,0,1);cam.z=Math.min(z1*2**(L-L0),1500);pickA=1-clamp((L-L0)*.7,0,1);go.go(from,ease(clamp(t*2.4,0,1)));const e=ease(clamp((L-7.4)/3.5,0,1));map.view(L,lerp(CX,W/2,e),lerp(CY,H/2,e));M.classList.toggle('fly',L<8.2);FX.warp(t<.14?0:Math.sin(Math.min(1,(t-.14)/.8)*Math.PI)**.8,lerp(CX,W/2,e),lerp(CY,H/2,e));if(t>=1)FX.warp(0)});if(k!==token)return;
     const pin=M.querySelector('.pin');void pin.getBoundingClientRect();pin.classList.add('drop');setTimeout(()=>{if(k===token){FX.hit(W/2,H/2,.8);tone(196,.25,.2,'triangle')}},330);await wait(1250);if(k!==token)return;$('nation').hidden=true;
-    whoosh(2,.42);await rush(1700,(q,t)=>{m.view(clamp(q,-.1,1));$('fog').style.opacity=clamp((t-.72)*4,0,1)},1,W/2,H/2);if(k!==token)return}else await wait(700)}}
- if(k!==token)return;$('nation').hidden=true;$('nation').classList.remove('road');
- if(!shown){whoosh(2.1,.4);await rush(1800,(q,t)=>{cam.z=z1*Math.exp(Math.log(Math.max(60/z1*1.6,4))*q*.9);pickA=1-clamp(t*2,0,1);$('fog').style.opacity=clamp((t-.55)*2.4,0,1)},1)}
+    whoosh(2,.42);await rush(1700,(q,t)=>{map.view(lerp(TOWN,ROAD,q));$('fog').style.opacity=clamp((t-.72)*4,0,1)},1,W/2,H/2);if(k!==token)return}else{await tween(700,t=>go.go(from,ease(t)));if(k!==token)return}}}
+ $('nation').hidden=true;$('nation').classList.remove('road');
+ if(!shown){whoosh(2.1,.4);await rush(1800,(q,t)=>{cam.z=z1*Math.exp(Math.log(Math.max(60/z1*1.6,4))*q*.9);pickA=1-clamp(t*2,0,1);$('fog').style.opacity=clamp((t-.55)*2.4,0,1)},1);if(k!==token)return}
  hideMap();
- await openStreet(ft,p,city,k,found)}
+ await openStreet(ft,at,near,k,found)}
 function nearCity(a,p){const c=DATA.c[a];return c&&c.length?c.slice().sort((x,y)=>d3.geoDistance(p,[x[1],x[2]])-d3.geoDistance(p,[y[1],y[2]])):null}
 
 /* ───────── 그림 거리 ───────── */
@@ -596,31 +602,43 @@ const detector=()=>det??=(async()=>{const w=new Worker(URL.createObjectURL(new B
 async function findAround(img,j,quick){const m=await detector();if(!m)return null;const z=m.size,min=m.minScore,t=document.createElement('canvas');t.width=t.height=z;const x=t.getContext('2d',{willReadFrequently:true}),b=[],views=[];
  if(quick!==false)for(let i=0;i<6;i++)views.push({yaw:i*TAU/6,pitch:-.12,fov:1.4});if(quick!==true)for(let i=0;i<10;i++)views.push({yaw:(i+.5)*TAU/10,pitch:-.06,fov:.85});
  for(const v of views){if(j.dead)return[];x.drawImage(PV.draw(img,z,z,v),0,0);
-  for(const[a,d,w,h,s]of await m.run(x.getImageData(0,0,z,z).data)){const at=(px,py)=>dirOf(px/z*2-1,1-py/z*2,v,1),c=at(a+w/2,d+h/2),up=at(a+w/2,d),dn=at(a+w/2,d+h),ah=(up.pitch-dn.pitch)/2,aw=Math.abs(wrap(at(a+w,d+h/2).yaw-at(a,d+h/2).yaw))/2*Math.cos(c.pitch),cut=a<3||a+w>z-3||d+h>z-3||d<3;
+  for(const[a,d,w,h,s]of await m.run(x.getImageData(0,0,z,z).data)){const at=(px,py)=>dirOf(px/z*2-1,1-py/z*2,v,1),c=at(a+w/2,d+h/2),up=at(a+w/2,d),dn=at(a+w/2,d+h),ah=(up.pitch-dn.pitch)/2,aw=Math.abs(wrap(at(a+w,d+h/2).yaw-at(a,d+h/2).yaw))/2*Math.cos(c.pitch),cut=a<3||a+w>z-3||d+h>z-3||d<3,big=w>z*.5||h>z*.5;
    if(c.pitch<-.62||dn.pitch<-1.2||ah<.014)continue; // 발밑의 촬영자와 너무 작은 것은 뺀다
-   b.push({yaw:c.yaw,pitch:(up.pitch+dn.pitch)/2,ah,aw,s:s*(cut?.6:1)})}}
- return b.filter(o=>o.s>=min&&o.aw<o.ah*1.5)}
-function mergeAround(b){const keep=[];for(const q of b.sort((p,q)=>q.s-p.s)){const same=keep.some(p=>{const dy=Math.abs(wrap(p.yaw-q.yaw))*Math.cos(p.pitch),i=Math.max(0,Math.min(p.aw+q.aw-dy,2*Math.min(p.aw,q.aw)))*Math.max(0,Math.min(p.pitch+p.ah,q.pitch+q.ah)-Math.max(p.pitch-p.ah,q.pitch-q.ah)),A=4*p.aw*p.ah,B=4*q.aw*q.ah;return i/(A+B-i)>.4||i/Math.min(A,B)>.72});if(!same)keep.push(q)}return keep.sort((p,q)=>p.yaw-q.yaw).map(o=>({...o,aw:o.aw*1.35,ah:o.ah*1.18}))}
+   b.push({cx:c.yaw,cy:(up.pitch+dn.pitch)/2,h:ah*2,w:aw*2/Math.cos(c.pitch),s,cut,big,all:v.fov>1,view:quick+':'+v.yaw})}}
+ b.min=min;return b}
+// 같은 사람을 여러 번 센 것을 하나로 합친다. 상자: 중심 cx,cy 크기 w,h 점수 s, view 본 화면, cut 화면 끝에서 잘림, big 화면의 절반 넘게 차지, all 전체를 본 화면
+function oneEach(b,min,dx=(a,b)=>Math.abs(a-b)){
+ const ov=(p,q)=>Math.max(0,Math.min(p.w,q.w,(p.w+q.w)/2-dx(p.cx,q.cx)))*Math.max(0,Math.min(p.h,q.h,(p.h+q.h)/2-Math.abs(p.cy-q.cy))),A=q=>q.w*q.h;
+ // 확대 화면에서 잘린 채 크게 잡힌 것은 가까이 있는 사람의 일부분이다. 온전히 잡힌 상자가 있으면 거기에 합치고, 없으면 조각끼리 잇는다
+ const part=b.filter(q=>q.cut&&q.big&&q.s>=min),whole=b.filter(q=>!q.cut).map(q=>({...q})),lone=[];
+ for(const q of part){const p=whole.filter(p=>p.s>=.3&&ov(p,q)/A(q)>.5).sort((p,o)=>A(o)-A(p))[0];if(p)p.s=Math.max(p.s,q.s*.9);else lone.push({...q,views:new Set([q.view])})}
+ for(let again=true;again;){again=false;for(let i=0;i<lone.length&&!again;i++)for(let k=i+1;k<lone.length;k++){const p=lone[i],q=lone[k],o=ov(p,q),near=o/Math.min(A(p),A(q))>.12&&(p.h+q.h)/2-Math.abs(p.cy-q.cy)>Math.min(p.h,q.h)*.5;if(!near||[...q.views].every(v=>p.views.has(v)))continue;
+   let d=q.cx-p.cx;if(Math.abs(Math.abs(d)-dx(p.cx,q.cx))>1e-6)d-=Math.sign(d)*TAU;const l=Math.min(-p.w/2,d-q.w/2),r=Math.max(p.w/2,d+q.w/2),t=Math.min(p.cy-p.h/2,q.cy-q.h/2),m=Math.max(p.cy+p.h/2,q.cy+q.h/2);
+   lone[i]={...p,cx:p.cx+(l+r)/2,w:r-l,cy:(t+m)/2,h:m-t,s:Math.max(p.s,q.s),views:new Set([...p.views,...q.views])};lone.splice(k,1);again=true;break}}
+ const rest=b.filter(q=>q.cut&&!q.big).map(q=>({...q,s:q.s*.6})),keep=[],rank=q=>q.views?1:q.all&&!q.cut?0:q.cut?2:1;
+ for(const q of lone)if(q.views.size<2)q.s*=.6; // 한 화면에서만 조각으로 보인 것은 믿지 않는다
+ for(const q of[...whole,...lone,...rest].filter(q=>q.s>=min).sort((p,q)=>rank(p)-rank(q)||q.s-p.s)){
+  if(!keep.some(p=>{const o=ov(p,q),a=A(p),c=A(q);return o/(a+c-o)>.45||o/Math.min(a,c)>.75||o/c>.55&&(q.cut||q.h>p.h*.3)&&p.big}))keep.push(q)}
+ return keep}
+const mergeAround=(b,min)=>oneEach(b,min,(a,c)=>Math.abs(wrap(a-c))).map(q=>({yaw:wrap(q.cx),pitch:q.cy,aw:q.w/2*Math.cos(q.cy),ah:q.h/2,s:q.s})).filter(o=>o.aw<o.ah*1.5||o.ah>.35).sort((p,q)=>p.yaw-q.yaw).map(o=>({...o,aw:o.aw*1.35,ah:o.ah*1.18}));
 async function findPeople(c,j){const m=await detector();if(!m)return null;const W0=c.width,H0=c.height,z=m.size,min=m.minScore,t=document.createElement('canvas');t.width=t.height=z;const x=t.getContext('2d',{willReadFrequently:true}),b=[];x.imageSmoothingQuality='high';
- const run=async(X,Y,S)=>{x.fillStyle='#727272';x.fillRect(0,0,z,z);x.drawImage(c,X,Y,S,S,0,0,z,z);const k=S/z;for(const[a,d,w,h,s]of await m.run(x.getImageData(0,0,z,z).data)){const L=X+a*k,T=Y+d*k,w1=w*k,h1=h*k,cut=L<X+3&&X>2||L+w1>X+S-3&&X+S<W0-2||T<Y+3&&Y>2||T+h1>Y+S-3&&Y+S<H0-2;b.push({x:L,y:T,w:w1,h:h1,s:s*(cut?.6:1)})}};
+ const run=async(X,Y,S)=>{x.fillStyle='#727272';x.fillRect(0,0,z,z);x.drawImage(c,X,Y,S,S,0,0,z,z);const k=S/z;for(const[a,d,w,h,s]of await m.run(x.getImageData(0,0,z,z).data)){const L=X+a*k,T=Y+d*k,w1=w*k,h1=h*k,cut=L<X+3&&X>2||L+w1>X+S-3&&X+S<W0-2||T<Y+3&&Y>2||T+h1>Y+S-3&&Y+S<H0-2;b.push({cx:L+w1/2,cy:T+h1/2,w:w1,h:h1,s,cut,big:w1>S*.5||h1>S*.5,all:S===wide,view:X+','+Y+','+S})}};
  const row=(S,y0,y1)=>{const o=[],nx=W0>S?Math.ceil((W0-S)/(S*.7))+1:1,ny=y1-y0>S+1?Math.ceil((y1-y0-S)/(S*.7))+1:1;for(let v=0;v<ny;v++)for(let i=0;i<nx;i++)o.push([nx>1?(W0-S)*i/(nx-1):(W0-S)/2,ny>1?y0+(y1-y0-S)*v/(ny-1):y0,S]);return o};
  // 전체를 한 번 보고, 멀리 있는 작은 사람을 위해 아래쪽을 확대해 다시 본다
- const lo=Math.min(W0,H0),hi=Math.max(W0,H0),full=hi/lo<2.2?[[(W0-hi)/2,(H0-hi)/2,hi]]:row(H0,0,H0);
+ const lo=Math.min(W0,H0),hi=Math.max(W0,H0),wide=hi/lo<2.2?hi:H0,full=hi/lo<2.2?[[(W0-hi)/2,(H0-hi)/2,hi]]:row(H0,0,H0);
  for(const q of[...full,...row(lo*.6,H0<=W0?H0*.2:H0*.35,H0).slice(0,24)]){if(j.dead)return[];await run(...q)}
- b.sort((p,q)=>q.s-p.s);const keep=[];
- for(const q of b){if(q.s<min||q.h<H0*.018||q.w>q.h*1.5&&q.s<.75)continue;const same=keep.some(p=>{const i=Math.max(0,Math.min(p.x+p.w,q.x+q.w)-Math.max(p.x,q.x))*Math.max(0,Math.min(p.y+p.h,q.y+q.h)-Math.max(p.y,q.y)),A=p.w*p.h,B=q.w*q.h;return i/(A+B-i)>.5||i/Math.min(A,B)>.8});if(!same)keep.push(q)}
- return keep.sort((p,q)=>p.x-q.x)}
+ return oneEach(b.filter(q=>q.h>=H0*.018&&(q.w<=q.h*1.5||q.s>=.75)),min).map(q=>({...q,x:q.cx-q.w/2,y:q.cy-q.h/2})).sort((p,q)=>p.x-q.x)}
 const fetchPhoto=async o=>{try{return[await loadImg(o.url,true),true]}catch{return[await loadImg(o.url,false),false]}};
 async function openPhoto(o,j){const[i,cors]=await(o.img||fetchPhoto(o));o.img=null;if(j.dead)throw Error('취소');
- if(o.full&&cors&&PV&&Math.abs(i.naturalWidth/i.naturalHeight-2)<.03){const c=document.createElement('canvas');c.width=Math.min(PV.max,i.naturalWidth);c.height=Math.round(c.width/2);c.getContext('2d').drawImage(i,0,0,c.width,c.height);let b=null;try{b=await findAround(c,j,true);if(b?.length&&!j.dead)b=b.concat(await findAround(c,j,false))}catch(e){console.warn(e)}return{...o,c,pano:true,w:2000,auto:!!b,boxes:b?mergeAround(b):[]}}
+ if(o.full&&cors&&PV&&Math.abs(i.naturalWidth/i.naturalHeight-2)<.03){const c=document.createElement('canvas');c.width=Math.min(PV.max,i.naturalWidth);c.height=Math.round(c.width/2);c.getContext('2d').drawImage(i,0,0,c.width,c.height);let b=null;try{b=await findAround(c,j,true);if(b&&!j.dead){const m=b.min;if(b.some(q=>q.s>=m))b=b.concat(await findAround(c,j,false));b=mergeAround(b,m)}}catch(e){console.warn(e)}return{...o,c,pano:true,w:2000,auto:!!b,boxes:b||[]}}
  let sy=0,sh=i.naturalHeight;const iw=i.naturalWidth;if(o.full||Math.abs(iw/sh-2)<.01&&o.src==='Panoramax'){sy=sh*.3;sh*=.42} // 360도 사진은 지평선 둘레만 쓴다
  const k=Math.min(1,1400/sh,6000/iw),c=document.createElement('canvas');c.width=Math.round(iw*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(i,0,sy,iw,sh,0,0,c.width,c.height);
  const tiny=document.createElement('canvas');tiny.width=24;tiny.height=14;tiny.getContext('2d').drawImage(c,0,0,24,14);let b=null;if(cors)try{b=await findPeople(c,j)}catch(e){console.warn(e)}
- const f=SH/c.height;return{...o,c,tiny,w:c.width*f,auto:!!b,boxes:(b||[]).map(q=>({cx:(q.x+q.w/2)*f,cy:(q.y+q.h/2)*f,rx:Math.max(q.w*f*.68,14),ry:Math.max(q.h*f*.6,22)}))}}
+ const f=SH/c.height;return{...o,c,tiny,w:c.width*f,auto:!!b,close:(b||[]).some(q=>q.w*q.h>c.width*c.height*.3),boxes:(b||[]).map(q=>({cx:(q.x+q.w/2)*f,cy:(q.y+q.h/2)*f,rx:Math.max(q.w*f*.68,14),ry:Math.max(q.h*f*.6,22)}))}}
 async function findPhoto(ft,city,p,j){const cs=(city||[]).slice(0,6);if(!cs.length)cs.push([ft.properties.e,p[0],p[1]]);
  const here=o=>d3.geoContains(ft,o.at)||d3.geoDistance(o.at,[cs[0][1],cs[0][2]])<.004,none=()=>[];
  const go=async(l,max)=>{l=l.filter(o=>!seen.has(o.id)).slice(0,max);const get=o=>o&&!o.img&&(o.img=fetchPhoto(o),o.img.catch(()=>{}));
-  for(let i=0;i<l.length;i++){if(j.dead)return null;get(l[i]);get(l[i+1]);try{const q=await openPhoto(l[i],j);if(j.dead)return null;if(q.boxes.length||!q.auto)return q;if(!j.spare||q.pano&&!j.spare.pano)j.spare=q}catch(e){console.warn('사진을 열지 못했습니다',e)}}return null};
+  for(let i=0;i<l.length;i++){if(j.dead)return null;get(l[i]);get(l[i+1]);try{const q=await openPhoto(l[i],j);if(j.dead)return null;if(!q.close&&q.boxes.length||!q.auto)return q;if(!j.spare||q.pano&&!j.spare.pano)j.spare=q}catch(e){console.warn('사진을 열지 못했습니다',e)}}return null};
  // 1) 360도 로드뷰: 가까운 도시, 없으면 같은 나라 안에서 넓게
  if(PV){const c=cs[0],[a,b,d]=await Promise.all([panos(c,25).catch(none),panoramax(c,.07,true).catch(none),panos(c,400).catch(none)]);let near=shuffle([...a.slice(0,3),...b.slice(0,40).sort(()=>Math.random()-.5).slice(0,2)]),wide=d.filter(here);
   if(near.length+wide.length<3&&!j.dead)wide=wide.concat(shuffle((await panoramax(c,1.5,true).catch(none)).filter(here)).slice(0,3));

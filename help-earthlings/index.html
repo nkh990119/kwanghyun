@@ -61,8 +61,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </div>
 
 <style>
-#nation{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);text-align:center;background:#fff;padding:16px 34px 14px;border-radius:12px;animation:up .45s cubic-bezier(.2,1.4,.4,1)}
-#nation p{margin:0}#nation h2{font-size:clamp(38px,8vw,68px);color:var(--red)}
+#nation{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);text-align:center;background:rgba(255,255,255,.5);color:#080d1c;font-weight:600;text-shadow:0 0 8px rgba(255,255,255,.9);padding:16px 34px 14px;border-radius:12px;animation:up .45s cubic-bezier(.2,1.4,.4,1)}
+#nation p{margin:0}#nation h2{font-size:clamp(38px,8vw,68px);color:#b80a24;font-weight:400}
 @keyframes up{from{opacity:0;translate:0 40px}}
 #fog{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 #street{position:fixed;inset:0;background:#9cc3e6}
@@ -477,7 +477,8 @@ async function scoreIt(n){const k=token,i=G.p,j=G.r,before=sum(i);mode='board';b
  sc.scrollTo({left:9999,behavior:'smooth'});await wait(300);if(k!==token)return;await tween(Math.min(900,120+n*90),t=>{const v=Math.round(lerp(before,before+n,t));if(+tt.textContent!==v){tt.textContent=v;tone(660,.05,.07,'square')}});tt.textContent=before+n;tt.classList.add('pop');if(n)tone(1047,.4,.16,'triangle');chips();await wait(350);if(k!==token)return;
  const up=await reorder(tr);if(k!==token)return;if(up)$('bs').textContent=`${up}계단 올라 ${ranking().rank(i)}위가 되었습니다!`;
  const last=i===G.names.length-1&&j===cfg.rounds-1,ni=(i+1)%G.names.length;const btn=document.createElement('button');btn.className='btn';btn.textContent=last?'최종 결과 보기':`다음, ${G.names[ni]} 차례`;$('ba').append(btn);btn.focus({preventScroll:true});btn.scrollIntoView({block:'nearest'});
- btn.onclick=()=>{if(last)return result();G.p=ni;if(!ni)G.r++;turn()}}
+ // 3초 뒤 저절로 다음 차례로 간다. 버튼을 누르면 바로 넘어간다
+ let gone=false;const go=()=>{if(gone||k!==token)return;gone=true;if(last)return result();G.p=ni;if(!ni)G.r++;turn()};btn.onclick=go;setTimeout(go,3000)}
 function result(){board(true);$('board').querySelector('.scr').scrollTo(0,0);const s=G.names.map((n,i)=>[n,sum(i)]).sort((a,b)=>b[1]-a[1]),w=s.filter(q=>q[1]===s[0][1]);
  $('bt').textContent=G.names.length===1?`최종 ${s[0][1]}점`:w.length>3?`공동 우승 ${w.length}명`:w.length>1?`공동 우승: ${w.map(q=>q[0]).join(', ')}`:`우승: ${w[0][0]}`;
  $('bs').textContent=G.names.length===1?`${cfg.rounds}게임에서 만난 사람은 모두 ${s[0][1]}명입니다.`:`${s[0][1]}점으로 가장 많은 지구인을 찾았습니다.`;

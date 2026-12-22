@@ -3,3 +3,16 @@
 Copyright (c) 2021-2022 Megvii Inc.
 라이선스: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
 변경: 다운로드 크기를 줄이려고 가중치를 16비트로 저장
+
+
+물건·동물 인식 모델 (items.onnx): D-FINE-S, Objects365 학습
+출처: https://github.com/Peterande/D-FINE
+Copyright (c) 2024 The D-FINE Authors
+라이선스: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+변경: 입력 448x448, ONNX로 변환, 가중치를 8비트로 저장
+
+환경 인식 모델 (scene.onnx, scene.bin): TinyCLIP-ViT-8M-16-Text-3M (YFCC15M)
+출처: https://github.com/wkcn/TinyCLIP
+Copyright (c) Microsoft Corporation
+라이선스: MIT License (https://github.com/wkcn/TinyCLIP/blob/main/LICENSE)
+변경: 이미지 인코더만 ONNX로 변환, 가중치를 8비트로 저장, 환경 이름의 글 벡터를 미리 계산해 scene.bin에 저장

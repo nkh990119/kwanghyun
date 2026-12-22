@@ -1,0 +1,5 @@
+사람 인식 모델: YOLOX-tiny, YOLOX-s
+출처: https://github.com/Megvii-BaseDetection/YOLOX (릴리스 0.1.1rc0)
+Copyright (c) 2021-2022 Megvii Inc.
+라이선스: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+변경: 다운로드 크기를 줄이려고 가중치를 16비트로 저장

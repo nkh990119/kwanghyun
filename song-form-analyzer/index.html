@@ -648,12 +648,14 @@
 
     async function searchLrclib(queries) {
       const seen = new Map();
-      for (const q of queries) {
-        if (!q || squash(q).length < 2) continue;
+      const valid = queries.filter(q => q && squash(q).length >= 2);
+      const search = q => fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(q)).then(res => res.ok ? res.json() : []);
+      // 앞의 두 검색어는 동시에 보내고, 세 번째는 결과가 모자랄 때만 보냄
+      const early = valid.slice(0, 2).map(search);
+      early.forEach(p => p.catch(() => {}));
+      for (const [i, q] of valid.entries()) {
         try {
-          const res = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(q));
-          if (!res.ok) continue;
-          for (const it of await res.json()) {
+          for (const it of await (early[i] || search(q))) {
             if (it.plainLyrics && !it.instrumental && !seen.has(it.id)) seen.set(it.id, it);
           }
         } catch (_) { /* 오프라인 등: 다음 검색어로 */ }

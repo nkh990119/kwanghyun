@@ -343,6 +343,18 @@
       renderSheetQueue();
     }
 
+    // 대기열 썸네일(44x56px)용 작은 이미지 - 3배 화면까지 선명하도록 132x168px을 덮는 크기
+    function makeThumbUrl(canvas) {
+      const scale = Math.min(1, Math.max(132 / canvas.width, 168 / canvas.height));
+      const thumb = document.createElement('canvas');
+      thumb.width = Math.ceil(canvas.width * scale);
+      thumb.height = Math.ceil(canvas.height * scale);
+      const ctx = thumb.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, 0, 0, thumb.width, thumb.height);
+      return thumb.toDataURL('image/jpeg', 0.8);
+    }
+
     function processImageFile(file) {
       return new Promise((resolve) => {
         const reader = new FileReader();
@@ -375,6 +387,7 @@
               fileName: file.name,
               pageLabel: '',
               imageDataUrl: dataUrl,
+              thumbUrl: makeThumbUrl(canvas),
               mimeType: 'image/jpeg',
               status: 'pending',
               errorMsg: ''
@@ -412,6 +425,7 @@
             fileName: file.name,
             pageLabel: numPages > 1 ? ` (${pageNum}/${numPages}페이지)` : '',
             imageDataUrl: dataUrl,
+            thumbUrl: makeThumbUrl(canvas),
             mimeType: 'image/jpeg',
             status: 'pending',
             errorMsg: ''
@@ -464,7 +478,7 @@
 
             <!-- Thumbnail -->
             <button onclick="openImageModal('${sheet.id}')" class="w-11 h-14 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 relative group" title="클릭하여 악보 크게 보기">
-              <img src="${sheet.imageDataUrl}" alt="악보 썸네일" class="w-full h-full object-cover" />
+              <img src="${sheet.thumbUrl || sheet.imageDataUrl}" alt="악보 썸네일" class="w-full h-full object-cover" />
               <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition">
                 <i data-lucide="zoom-in" class="w-4 h-4"></i>
               </div>

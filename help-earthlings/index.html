@@ -324,7 +324,7 @@ $('names').addEventListener('input',e=>{cfg.names[+e.target.id.slice(2)]=e.targe
 document.querySelectorAll('.st').forEach(el=>{const k=el.dataset.k,[a,b,u,lab]=LIM[k],nm=lab||(k==='players'?'플레이어':'라운드');
  el.innerHTML=`${lab?`<span>${lab}</span>`:''}<button type="button" aria-label="${nm} 줄이기">−</button><output></output><button type="button" aria-label="${nm} 늘리기">+</button>`;
  const o=el.querySelector('output'),bs=el.querySelectorAll('button'),show=()=>o.textContent=cfg[k]+u;
- bs.forEach((x,i)=>x.onclick=()=>{cfg[k]=clamp(cfg[k]+(i?1:-1),a,b);show();save();if(k==='players')drawNames()});shows.push(show);show()});$('ev').checked=cfg.event;$('ev').onchange=e=>{cfg.event=e.target.checked;save()};
+ bs.forEach((x,i)=>x.onclick=()=>{cfg[k]=clamp(cfg[k]+(i?1:-1),a,b);show();save();if(k==='players')drawNames()});shows.push(show);show()});$('ev').checked=cfg.event;$('ev').onchange=e=>{cfg.event=e.target.checked;save();if(cfg.event)itemizer()};
 drawNames();
 
 
@@ -836,7 +836,8 @@ let itm=null;const itemizer=()=>itm??=(async()=>{await detector();const w=new Wo
  const ask=(m,t)=>new Promise((ok,no)=>{const id=++n;W4.set(id,[ok,no]);w.postMessage({...m,id},t||[])});await ask({base:AI_BASE,groups:GN.map(k=>GROUP[k])});return{see:px=>ask({see:px},[px.buffer]),env:l=>ask({env:l},l.map(p=>p.buffer))}})().catch(e=>{console.warn('임무 인식 모델을 불러오지 못했습니다',e);itm=null;return null});
 const pixels=(z,draw)=>{const t=document.createElement('canvas');t.width=t.height=z;const x=t.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.fillStyle='#727272';x.fillRect(0,0,z,z);draw(x);return x.getImageData(0,0,z,z).data};
 // 사진 한 장에서 물건, 동물, 환경을 찾는다. 결과: {items:{종류:[상자]}, env:[환경별 확률]}
-async function findItems(c,j,pano){const m=await Promise.race([itemizer(),wait(15000)]);if(!m)return null;const by={},add=(k,q)=>(by[GN[k]]??=[]).push(q),W0=c.width,H0=c.height;let E;
+// 임무를 끄면 결과를 쓰지 않으므로 인식도, 모델 내려받기도 하지 않는다
+async function findItems(c,j,pano){if(!cfg.event)return null;const m=await Promise.race([itemizer(),wait(15000)]);if(!m)return null;const by={},add=(k,q)=>(by[GN[k]]??=[]).push(q),W0=c.width,H0=c.height;let E;
  if(pano){E=m.env([0,1,2].map(i=>pixels(ZE,x=>x.drawImage(PV.draw(c,ZE,ZE,{yaw:i*TAU/3+.8,pitch:-.05,fov:1.5}),0,0))));
   for(let i=0;i<5;i++){if(j.dead)return null;const v={yaw:i*TAU/5,pitch:-.1,fov:1.5},z=ZI,at=(px,py)=>dirOf(px/z*2-1,1-py/z*2,v,1);
    for(const[a,d,w,h,s,k]of await m.see(pixels(z,x=>x.drawImage(PV.draw(c,z,z,v),0,0)))){const o=at(a+w/2,d+h/2),up=at(a+w/2,d),dn=at(a+w/2,d+h),ah=(up.pitch-dn.pitch)/2;if(o.pitch<-.75||ah<.008)continue;add(k,{cx:o.yaw,cy:(up.pitch+dn.pitch)/2,h:ah*2,w:Math.abs(wrap(at(a+w,d+h/2).yaw-at(a,d+h/2).yaw)),s,cut:a<3||a+w>z-3||d+h>z-3||d<3,big:w>z*.5||h>z*.5,all:true,view:i})}}}
@@ -946,7 +947,7 @@ SFX.win();
 const SAVE='earthlings-game',forget=()=>{try{localStorage.removeItem(SAVE)}catch{}},kept=()=>{try{const s=JSON.parse(localStorage.getItem(SAVE)||'null'),g=s?.G;return g&&Array.isArray(g.names)&&g.names.length===s.players&&g.score?.length===s.players&&g.score.every(q=>q.length===s.rounds)&&g.p<s.players&&g.r<s.rounds?s:null}catch{return null}};
 function keep(){const p=(G.p+1)%G.names.length,r=G.r+(p?0:1);if(r>=cfg.rounds)return forget();try{localStorage.setItem(SAVE,JSON.stringify({players:cfg.players,rounds:cfg.rounds,event:cfg.event,G:{...G,p,r}}))}catch{}}
 function offer(){const s=kept(),b=$('more');b.hidden=!s;if(s)b.textContent='이어하기';if(s)b.title=b.ariaLabel=`이어하기, ${s.G.r+1}라운드 ${s.G.names[s.G.p]} 차례`}
-function start(go){audio();$('err').textContent='';if(!navigator.onLine){$('err').textContent='실제 거리 사진을 받으려면 인터넷에 연결해 주세요.';return}detector();itemizer();go()}
+function start(go){audio();$('err').textContent='';if(!navigator.onLine){$('err').textContent='실제 거리 사진을 받으려면 인터넷에 연결해 주세요.';return}detector();go();if(cfg.event)itemizer()}
 $('more').onclick=()=>start(()=>{const s=kept();if(!s)return offer();Object.assign(cfg,{players:s.players,rounds:s.rounds,event:!!s.event});save();sync();G=s.G;delete G.told;$('setup').hidden=true;turn()});offer();
 function begin(){forget();G={p:0,r:0,names:Array.from({length:cfg.players},(_,i)=>(cfg.names[i]||'').trim()||`플레이어 ${i+1}`),score:Array.from({length:cfg.players},()=>Array(cfg.rounds).fill(null))};$('setup').hidden=true;turn()}
 function quit(){hush(1);token++;FX.off();hideMap();$('nation').classList.remove('road');dropJob();stopAuto();loading('');photo=null;mode='idle';G=null;pick=null;cam.z=1;cam.P=FAR;cam.F=0;cam.roll=0;cam.lat=25;spinning=false;layout();$('fog').style.opacity=0;for(const i of['hud','street','board','nation','brief','over'])$(i).setAttribute('hidden','');$('champ')?.remove();$('setup').hidden=false;offer()}
@@ -962,6 +963,6 @@ function loop(n){const dt=Math.min(.05,(n-lt)/1000);lt=n;
  if(mode==='idle'||mode==='spin'||mode==='intro'||mode==='over'||mode==='land')drawGlobe();requestAnimationFrame(loop)}
 addEventListener('resize',()=>{size();if(art)drawStreet()});size();requestAnimationFrame(loop);
 setTimeout(()=>{shapeList();nameList()},700);
-setTimeout(()=>{if(navigator.onLine&&!navigator.connection?.saveData){detector();itemizer()}},1200);
+setTimeout(()=>{if(navigator.onLine&&!navigator.connection?.saveData){detector();if(cfg.event)itemizer()}},1200);
 }
 </script></body></html>

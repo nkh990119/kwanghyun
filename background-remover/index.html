@@ -566,7 +566,7 @@
             const mode = modeOverride || state.removalMode;
             item.status = 'processing';
             item.errorMsg = '';
-            renderGrid();
+            updateCard(item);
 
             const statusWrap = document.getElementById('statProcessingWrap');
             const statusMsg = document.getElementById('statStatusMsg');
@@ -595,7 +595,7 @@
             }
 
             updateStatsAndButtons();
-            renderGrid();
+            updateCard(item);
         }
 
         // 대기 중인 모든 이미지 순차/일괄 처리
@@ -691,22 +691,19 @@
             btnStart.disabled = state.isProcessingBatch || queued === 0;
         }
 
-        function renderGrid() {
-            const grid = document.getElementById('itemsGrid');
+        function buildCardHtml(item) {
             const checkerClass = state.previewBg === 'dark' ? 'checkerboard-dark' : 'checkerboard';
+            const displayUrl = item.resultUrl || item.origUrl;
+            const statusBadge = item.status === 'done'
+                ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/90 text-white text-[10px] font-bold shadow-2xs flex items-center gap-1"><i class="fa-solid fa-check"></i> 누끼 완료</span>`
+                : item.status === 'processing'
+                ? `<span class="px-2 py-0.5 rounded-md bg-indigo-600/90 text-white text-[10px] font-bold shadow-2xs flex items-center gap-1"><i class="fa-solid fa-circle-notch fa-spin"></i> 처리 중</span>`
+                : item.status === 'error'
+                ? `<span class="px-2 py-0.5 rounded-md bg-rose-600/90 text-white text-[10px] font-bold shadow-2xs">실패</span>`
+                : `<span class="px-2 py-0.5 rounded-md bg-slate-800/75 text-white text-[10px] font-medium">대기 중</span>`;
 
-            grid.innerHTML = state.items.map(item => {
-                const displayUrl = item.resultUrl || item.origUrl;
-                const statusBadge = item.status === 'done'
-                    ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/90 text-white text-[10px] font-bold shadow-2xs flex items-center gap-1"><i class="fa-solid fa-check"></i> 누끼 완료</span>`
-                    : item.status === 'processing'
-                    ? `<span class="px-2 py-0.5 rounded-md bg-indigo-600/90 text-white text-[10px] font-bold shadow-2xs flex items-center gap-1"><i class="fa-solid fa-circle-notch fa-spin"></i> 처리 중</span>`
-                    : item.status === 'error'
-                    ? `<span class="px-2 py-0.5 rounded-md bg-rose-600/90 text-white text-[10px] font-bold shadow-2xs">실패</span>`
-                    : `<span class="px-2 py-0.5 rounded-md bg-slate-800/75 text-white text-[10px] font-medium">대기 중</span>`;
-
-                return `
-                    <article class="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs hover:shadow-md transition-all flex flex-col group">
+            return `
+                    <article data-id="${item.id}" class="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs hover:shadow-md transition-all flex flex-col group">
                         <!-- 이미지 썸네일 영역 -->
                         <div onclick="openCompareModal('${item.id}')"
                             class="relative aspect-square ${item.status === 'done' ? checkerClass : 'bg-slate-100'} border-b border-slate-100 overflow-hidden flex items-center justify-center p-3 cursor-pointer">
@@ -756,7 +753,16 @@
                         </div>
                     </article>
                 `;
-            }).join('');
+        }
+
+        function renderGrid() {
+            document.getElementById('itemsGrid').innerHTML = state.items.map(buildCardHtml).join('');
+        }
+
+        // 처리 중에는 바뀐 카드만 교체 (삭제·초기화로 카드가 없으면 아무것도 하지 않음)
+        function updateCard(item) {
+            const card = document.querySelector(`#itemsGrid > [data-id="${item.id}"]`);
+            if (card) card.outerHTML = buildCardHtml(item).trim();
         }
 
         function removeItem(id) {

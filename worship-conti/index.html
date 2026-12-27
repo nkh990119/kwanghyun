@@ -520,15 +520,18 @@
           if (response.ok) {
             return await response.json();
           }
-          if (response.status === 429 || response.status >= 500) {
+          const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+          if (retryable && attempt < maxRetries - 1) {
             await new Promise(res => setTimeout(res, delay));
             delay *= 2;
             continue;
           }
           const errText = await response.text();
-          throw new Error(`API Error (${response.status}): ${errText}`);
+          const apiError = new Error(`API Error (${response.status}): ${errText}`);
+          apiError.noRetry = true;
+          throw apiError;
         } catch (err) {
-          if (attempt === maxRetries - 1) throw err;
+          if (err.noRetry || attempt === maxRetries - 1) throw err;
           await new Promise(res => setTimeout(res, delay));
           delay *= 2;
         }

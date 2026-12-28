@@ -4,7 +4,7 @@ const excel=()=>load("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.mi
 const zip=()=>load("https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js","fflate");
 
 const COLS=[["번호",7],["답변 방식",13],["형식",11],["문제",42],["문제 이미지",24],["보기 1",22],["보기 2",22],["보기 3",22],["보기 4",22],["보기 5",22],["정답",20],["시간(초)",10],["점수",8]];
-const TYPE={mc:"객관식",sa:"주관식",ox:"OX"},MODE={buzz:"버저",all:"동시 답변"};
+const TYPE={mc:"객관식",sa:"주관식",ox:"OX"},MODE={buzz:"버저",all:"동시 답변",rep:"팀 대표"};
 const C={head:"FF07443F",sub:"FFE3F3F0",line:"FFB9D5D1",ans:"FFFFF4B8",gray:"FFE4E4E4"};
 const fill=c=>({type:"pattern",pattern:"solid",fgColor:{argb:c}});
 
@@ -28,7 +28,7 @@ async function table(wb,ws,at,qs,blank){
       const text=j===3||(j>4&&j<11);if(text)c.numFmt="@";
       c.alignment={vertical:j>4&&j<10?"top":"middle",horizontal:text?"left":"center",indent:text?1:0,wrapText:true};
       if(j===0){c.fill=fill(C.sub);c.font={color:{argb:"FF5B7A76"}}}else if(j===10)c.fill=fill(C.ans)});
-    r.getCell(2).dataValidation={type:"list",allowBlank:true,formulae:['"버저,동시 답변"'],showErrorMessage:true,errorTitle:"답변 방식",error:"목록에서 '버저' 또는 '동시 답변'을 골라 주세요."};
+    r.getCell(2).dataValidation={type:"list",allowBlank:true,formulae:['"버저,동시 답변,팀 대표"'],showErrorMessage:true,errorTitle:"답변 방식",error:"목록에서 '버저', '동시 답변', '팀 대표' 중 하나를 골라 주세요."};
     r.getCell(3).dataValidation={type:"list",allowBlank:true,formulae:['"객관식,주관식,OX"'],showErrorMessage:true,errorTitle:"형식",error:"목록에서 '객관식', '주관식', 'OX' 중 하나를 골라 주세요."};
     if(q?.img)await put(q.img,n,4,false);
     for(let j=0;j<5;j++)if(q?.oimg?.[j])await put(q.oimg[j],n,5+j,!!q.o[j]);
@@ -48,7 +48,7 @@ export async function writeXlsx(qs,samples){
   const g=wb.addWorksheet("작성 방법",{views:[{showGridLines:false}],pageSetup:{orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0}});
   COLS.forEach(([,w],i)=>g.getColumn(i+1).width=w);
   g.getCell("A1").value="작성 방법";g.getCell("A1").font={bold:true,size:18,color:{argb:C.head}};g.getRow(1).height=30;
-  const info=[["답변 방식","필수","버저: 가장 먼저 누른 사람이 답합니다.  동시 답변: 모두 폰으로 답합니다."],["형식","필수","객관식, 주관식, OX 중에서 고릅니다."],["문제","필수","문제 글입니다. 문제 이미지가 있으면 비워도 됩니다."],["문제 이미지","선택","넣지 않아도 됩니다. 칸을 고르고 [삽입 → 그림]으로 넣으세요."],["보기 1~5","객관식만","2개 이상 적습니다. 글자만, 이미지만, 글자와 이미지 함께 모두 됩니다."],["정답","필수","객관식은 번호(예: 2번), OX는 O 또는 X, 주관식은 정답 글자. 여러 답을 인정하려면 | 로 나눕니다 (예: 서울|서울특별시)."],["시간(초), 점수","선택","비워 두면 버저 15초, 동시 답변 20초, 1점입니다."]];
+  const info=[["답변 방식","필수","버저: 가장 먼저 누른 사람이 답합니다.  동시 답변: 모두 폰으로 답합니다.  팀 대표: 팀마다 먼저 누른 한 명만 답합니다 (팀전)."],["형식","필수","객관식, 주관식, OX 중에서 고릅니다."],["문제","필수","문제 글입니다. 문제 이미지가 있으면 비워도 됩니다."],["문제 이미지","선택","넣지 않아도 됩니다. 칸을 고르고 [삽입 → 그림]으로 넣으세요."],["보기 1~5","객관식만","2개 이상 적습니다. 글자만, 이미지만, 글자와 이미지 함께 모두 됩니다."],["정답","필수","객관식은 번호(예: 2번), OX는 O 또는 X, 주관식은 정답 글자. 여러 답을 인정하려면 | 로 나눕니다 (예: 서울|서울특별시)."],["시간(초), 점수","선택","비워 두면 버저 15초, 나머지 20초, 1점입니다."]];
   info.forEach((x,i)=>{const n=i+3,r=g.getRow(n);r.height=24;g.mergeCells(`A${n}:B${n}`);g.mergeCells(`D${n}:M${n}`);
     [["A",x[0]],["C",x[1]],["D",x[2]]].forEach(([c,v],k)=>{const y=g.getCell(c+n);y.value=v;y.alignment={vertical:"middle",horizontal:k===1?"center":"left"};y.font={bold:!k};y.border={bottom:{style:"thin",color:{argb:C.line}}};if(!k)y.fill=fill(C.sub)})});
   g.getCell("A11").value="예시 (이 시트의 내용은 앱에 등록되지 않습니다)";g.getCell("A11").font={bold:true,size:14,color:{argb:C.head}};g.getRow(11).height=28;

@@ -90,6 +90,7 @@ details summary{cursor:pointer;font-weight:700;padding:8px 0}
 #pmsg{font-family:var(--disp);font-size:30px;line-height:1.15}
 #psub{color:var(--soft)}
 #buzz{width:min(58vw,34dvh);aspect-ratio:1;border-radius:50%;background:var(--red);color:#fff;font:400 clamp(36px,13vw,60px)/1 var(--disp);box-shadow:0 14px 0 var(--red2),0 14px 0 10px var(--ink);margin:6px 0 26px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#buzz.rep{font-size:clamp(28px,9vw,44px)}
 #buzz:active{transform:translateY(10px);box-shadow:0 4px 0 var(--red2),0 4px 0 10px var(--ink)}
 #popts{width:100%;max-width:520px;display:grid;gap:10px}
 #popts.pics{grid-template-columns:1fr 1fr}
@@ -172,6 +173,8 @@ details summary{cursor:pointer;font-weight:700;padding:8px 0}
 #bar i{display:block;height:100%;background:var(--red);transform-origin:left}
 #order{list-style:none;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:900px}
 #order li{background:var(--ink);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;font-size:clamp(15px,1.2vw,22px);font-variant-numeric:tabular-nums}
+#order.reps li{display:flex;align-items:center;gap:10px;font-size:clamp(18px,1.9vw,34px);padding:12px 20px}
+#order.reps li.none{opacity:.6}
 #order li.now{outline:4px solid var(--red)}
 #order li.fail{opacity:.5;text-decoration:line-through}
 #bigqr{width:min(42vh,28vw)}
@@ -236,6 +239,8 @@ details summary{cursor:pointer;font-weight:700;padding:8px 0}
   <div id="tset" hidden style="display:grid;gap:12px">
     <label>팀 수 <select class="fld" id="tnum"><option>2<option>3<option>4<option>5<option>6</select></label>
     <div id="tnames"></div>
+    <label>팀 대표 모집 시간(초) <input class="fld" id="twait" type="number" min="3" max="120" value="10"></label>
+    <p class="hint">"팀 대표" 문제에서 쓰는 시간입니다. 이 시간 동안 팀마다 먼저 누른 한 명이 대표가 되어 문제를 풉니다.</p>
   </div>
   <p class="err" id="merr" role="alert"></p>
   <button class="btn" id="mkgo">메인 화면 열기</button>
@@ -251,7 +256,7 @@ details summary{cursor:pointer;font-weight:700;padding:8px 0}
       <form class="box" id="qf">
         <h2 id="qfh">새 문제</h2>
         <div class="two">
-          <label>답변 방식<select class="fld" id="fm"><option value="buzz">선착순 버저<option value="all">전원 동시 답변</select></label>
+          <label>답변 방식<select class="fld" id="fm"><option value="buzz">선착순 버저<option value="all">전원 동시 답변<option value="rep">팀 대표 (팀전)</select></label>
           <label>형식<select class="fld" id="ft"><option value="mc">객관식<option value="sa">주관식<option value="ox">OX</select></label>
         </div>
         <label>문제<textarea class="fld" id="fq" rows="3" maxlength="300"></textarea></label>
@@ -351,7 +356,7 @@ const show=id=>["setup","home","team","make","edit","play","host"].forEach(v=>$(
 const cfg=typeof firebaseConfig!=="undefined"?firebaseConfig:null;
 const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
-const MODE={buzz:"버저",all:"동시 답변"},TYPE={mc:"객관식",sa:"주관식",ox:"OX"},NUM=["①","②","③","④","⑤"];
+const MODE={buzz:"버저",all:"동시 답변",rep:"팀 대표"},TYPE={mc:"객관식",sa:"주관식",ox:"OX"},NUM=["①","②","③","④","⑤"];
 const TCOL=["#ff6b5e","#5aa9ff","#ffd91a","#7be495","#d59bff","#ffa94d"],TNAME=["빨강팀","파랑팀","노랑팀","초록팀","보라팀","주황팀"];
 
 /* S 상태, P 참가자, SC 점수, B 버저, A 답변, C 채팅, T 팀 이름, IMG 현재 문제 이미지 */
@@ -403,7 +408,7 @@ function parseTable(text){
 /* x: {m,t,q,a,sec,pt,o:[5],img,oimg:[5]} 글자로 된 한 문제. img는 있는지만 본다 */
 function toQ({m,t,q="",a,sec,pt,o:opt=[],img,oimg=[]}){
   const bad=x=>{throw new Error(x)};
-  const mode=/버저|선착순|buzz/i.test(m||"")?"buzz":/동시|전원|all/i.test(m||"")?"all":bad("답변 방식에서 '버저' 또는 '동시 답변'을 골라 주세요.");
+  const mode=/대표|^rep$/i.test(m||"")?"rep":/버저|선착순|buzz/i.test(m||"")?"buzz":/동시|전원|all/i.test(m||"")?"all":bad("답변 방식에서 '버저', '동시 답변', '팀 대표' 중 하나를 골라 주세요.");
   const type=/객관/.test(t||"")?"mc":/주관/.test(t||"")?"sa":/^[o0ㅇ○]\s*\/?\s*[x×]$/i.test(t||"")?"ox":bad("형식에서 '객관식', '주관식', 'OX' 중 하나를 골라 주세요.");
   if(!q&&!img)bad("문제 글이나 문제 이미지를 넣어 주세요.");
   if(q.length>300)bad("문제는 300자까지 쓸 수 있어요.");
@@ -497,7 +502,7 @@ function runEdit(){
     for(let i=0;i<5;i++)$("fo"+i).value=q.o?.[i]||"";document.getElementsByName("fr")[q.t==="mc"?q.a:0].checked=true;kind()};
   const reset=()=>{editing=-1;fill({m:$("fm").value,t:$("ft").value,q:"",a:$("ft").value==="mc"?0:$("ft").value==="ox"?"O":"",sec:$("fs").value,pt:$("fp").value});$("qfh").textContent="새 문제";$("fgo").textContent="문제 추가";$("fno").hidden=true;$("ferr").textContent="";drawQs()};
   $("ft").onchange=kind;
-  $("fm").onchange=()=>{const a=$("fm").value==="all";if($("fs").value===(a?"15":"20"))$("fs").value=a?20:15};
+  $("fm").onchange=()=>{const a=$("fm").value!=="buzz";if($("fs").value===(a?"15":"20"))$("fs").value=a?20:15};
   $("fno").onclick=reset;
   $("qf").onsubmit=async e=>{e.preventDefault();
     const t=$("ft").value,o=[0,1,2,3,4].map(i=>$("fo"+i).value.trim()),a=t==="mc"?+document.querySelector("[name=fr]:checked").value+1+"번":t==="sa"?$("fa").value.trim():$("fx").value;
@@ -580,7 +585,7 @@ function watchRound(host,cb){
   bKey=S.key;B={};A={};seen={};if(offB)offB();offB=null;
   if(!bKey)return;
   if(S.mode==="buzz")offB=onValue(R("buzzes/"+bKey),s=>{B=s.val()||{};for(const u in B)if(!(u in seen))seen[u]=++seq;cb()});
-  else if(host)offB=onValue(R("answers/"+bKey),s=>{A=s.val()||{};cb()});
+  else if(host)offB=onValue(R("answers/"+bKey),s=>{A=Object.fromEntries(Object.entries(s.val()||{}).filter(([u])=>!S.reps||repList().includes(u)));cb()});
   else offB=onValue(R(`answers/${bKey}/${uid}`),s=>{A=s.val()?{[uid]:s.val()}:{};cb()});
 }
 function drawChat(box){
@@ -589,6 +594,11 @@ function drawChat(box){
   if(stick)box.scrollTop=box.scrollHeight;
 }
 const watchChat=(box,cb)=>onValue(query(R("chat"),limitToLast(60)),s=>{C=[];s.forEach(c=>{C.push(c.val())});drawChat(box);cb()});
+/* 팀 대표 모집은 서버에는 버저 문제(wait 표시)로 올라가 선착순 규칙을 그대로 쓴다. 화면에서는 "wait" 단계로 다룬다 */
+const readState=v=>v?{...v,phase:v.wait?"wait":v.phase}:{phase:"gone"};
+const repList=()=>Object.values(S.reps||{});
+/* 모집 중: 팀마다 가장 먼저 누른 사람 */
+const waitReps=()=>{const m={};for(const x of order()){const t=P[x.u]?.team;if(T&&t in T&&!m["t"+t]&&x.at<=endAt()+500)m["t"+t]=x.u}return m};
 const watchImg=cb=>onValue(R("config/img"),s=>{IMG=s.val();cb()});
 const optImg=i=>IMG?.key===S.key&&isImg(IMG.o?.[i])?IMG.o[i]:null,hasOptImg=()=>S.type==="mc"&&(S.opts||[]).some((_,i)=>optImg(i));
 const picOf=(b,v)=>{const src=S.type==="mc"&&optImg(v-1);if(src){const i=el("img");i.src=src;i.alt="보기 "+v+" 이미지";b.append(i)}};
@@ -602,7 +612,7 @@ function drawImg(n,on){
 const turnAns=()=>S.phase==="answering"?C.find(m=>m.ans&&m.uid===S.turnUid&&m.at>=S.turnAt):null;
 const endAt=()=>(S.phase==="answering"?S.turnAt:S.openAt)+S.limit*1000;
 const secs=()=>Math.min(S.limit,Math.max(0,Math.ceil((endAt()-now())/1000)));
-const timed=()=>S.phase==="answering"||(S.phase==="open"&&S.mode==="all");
+const timed=()=>S.phase==="answering"||S.phase==="wait"||(S.phase==="open"&&S.mode==="all");
 /* 내용이 그대로면 다시 그리지 않아 누르는 중인 버튼이 사라지지 않는다 */
 const redraw=(n,sig,f)=>{sig=JSON.stringify(sig);if(n._s!==sig){n._s=sig;n.replaceChildren(...f())}};
 const choices=()=>S.type==="mc"?(S.opts||[]).map((x,i)=>[String(i+1),NUM[i],x]):S.type==="ox"?[["O","O",""],["X","X",""]]:[];
@@ -647,7 +657,7 @@ function runPlayer(name){
   onValue(ref(db,".info/connected"),s=>{if(s.val()){const o=R("players/"+uid+"/online");onDisconnect(o).set(false);set(o,true).catch(()=>{})}});
   onValue(R("players"),s=>{P=s.val()||{};$("me").textContent=(P[uid]?.name||name)+(T?" · "+(T[P[uid]?.team]||""):"");drawPlayer()});
   onValue(R("scores/"+uid),s=>{SC={[uid]:s.val()||{}};$("mypt").textContent=sum(SC[uid])+"점";drawPlayer()});
-  onValue(R("state"),s=>{const k=S.key;S=s.val()||{phase:"gone"};if(S.key!==k)flash="";watchRound(false,drawPlayer);drawPlayer()});
+  onValue(R("state"),s=>{const k=S.key;S=readState(s.val());if(S.key!==k)flash="";watchRound(false,drawPlayer);drawPlayer()});
   watchImg(drawPlayer);
   watchChat($("pchat"),drawPlayer);
   setInterval(()=>{if(timed())drawPlayer()},250);
@@ -655,16 +665,29 @@ function runPlayer(name){
 function drawPlayer(){
   const f=S.phase,all=S.mode==="all",mine=f==="answering"&&S.turnUid===uid,pressed=sent===S.key&&!!S.key||uid in B,live=f==="open"||f==="answering";
   const rank=order().findIndex(o=>o.u===uid)+1,turn=P[S.turnUid]?.name||"",left=timed()?secs():0,my=A[uid]?.v,did=mine&&!!turnAns();
-  const can=mine?!did:all&&f==="open"&&left>0,typing=can&&S.type==="sa";
+  const waiting=f==="wait",myT="t"+P[uid]?.team,repU=waiting?waitReps()[myT]:S.reps?.[myT],isRep=!S.reps||repU===uid,repN=P[repU]?.name||"";
+  const can=mine?!did:all&&f==="open"&&left>0&&isRep,typing=can&&S.type==="sa";
   $("play").classList.toggle("myturn",mine);$("play").classList.toggle("typing",typing);
-  $("buzz").hidden=!(live&&!all&&!pressed);
+  $("buzz").hidden=waiting?!(left&&!repU&&!pressed):!(live&&!all&&!pressed);$("buzz").textContent=waiting?"내가 대표!":"버저!";$("buzz").classList.toggle("rep",waiting);
   const inQ=live||f==="locked"||f==="closed";
   $("pq").textContent=inQ?S.q||"":"";$("pq").hidden=!inQ||!S.q;
   $("play").classList.toggle("pic",drawImg($("pimg"),inQ));
   let m="",t="";
   if(f==="gone")m="게임이 끝났어요";
+  else if(waiting){
+    if(repU===uid){m="내가 우리 팀 대표!";t="곧 문제가 나와요. 준비하세요."}
+    else if(repU){m=repN+" 님이 대표예요";t="문제가 나오면 함께 봐 주세요."}
+    else if(pressed)m="전송 중…";
+    else{m=left?"":"대표 모집이 끝났어요";t=left?`우리 팀 대표로 문제를 풀 사람이 누르세요! ${left}초`:""}
+  }
   else if(f==="lobby"){m="곧 시작해요";t="문제가 나오면 이 화면에서 답합니다."}
   else if(f==="end"){m="퀴즈 끝!";t="최종 점수 "+sum(SC[uid])+"점"}
+  else if(S.reps&&!isRep&&(f==="open"||f==="locked"||f==="closed")){
+    if(!repU){m="이번 문제는 쉬어요";t="우리 팀은 대표가 없었어요."}
+    else if(f==="closed")m=S.results?.[repU]?`우리 팀 정답! +${S.pt}점`:"아쉬워요, 우리 팀 오답!";
+    else{m=repN+" 님이 푸는 중";t=f==="open"&&left?left+"초 남았어요":"답변 마감!"}
+    if(f==="closed")t=S.answer?"정답: "+S.answer:"";
+  }
   else if(f==="locked"){m="답변 마감!";t=my?"내 답: "+label(S.type,my,S.opts):"답을 내지 않았어요."}
   else if(f==="closed"){
     if(all)m=S.results?.[uid]?`정답! +${S.pt}점`:my?"아쉬워요, 오답!":"답을 내지 않았어요";
@@ -691,7 +714,7 @@ function drawPlayer(){
   if(typing&&wasType!==S.key){$("ctext").value="";$("ctext").focus()}
   if(mine||typing)wasType=S.key;
   /* 동시 답변 주관식: 쓰다 만 답은 시간이 끝날 때 자동 제출 */
-  if(all&&f==="open"&&S.type==="sa"&&!left&&auto!==S.key){auto=S.key;const v=$("ctext").value.trim();if(v&&v!==my)answer(v)}
+  if(all&&isRep&&f==="open"&&S.type==="sa"&&!left&&auto!==S.key){auto=S.key;const v=$("ctext").value.trim();if(v&&v!==my)answer(v)}
 }
 async function answer(v){
   const k=S.key;flash="";
@@ -704,7 +727,7 @@ async function answer(v){
 }
 function hit(e){
   e.preventDefault();
-  if(sent===S.key||!S.key||S.mode!=="buzz"||(S.phase!=="open"&&S.phase!=="answering"))return;
+  if(sent===S.key||!S.key||S.mode!=="buzz"||!["open","answering","wait"].includes(S.phase))return;
   const k=sent=S.key;confirmed=false;navigator.vibrate?.(60);
   set(R(`buzzes/${k}/${uid}`),serverTimestamp()).then(()=>{confirmed=true},()=>{if(sent===k)sent=null}).then(drawPlayer);
   drawPlayer();
@@ -740,6 +763,7 @@ $("mkgo").onclick=async()=>{
   const team=document.querySelector("[name=tm]:checked").value==="1",err=t=>$("merr").textContent=t;
   const names=team?[...$("tnames").children].map((x,i)=>x.value.trim()||TNAME[i]):null;
   if(names&&new Set(names).size<names.length)return err("팀 이름이 겹쳐요.");
+  const wait=Math.min(120,Math.max(3,parseInt($("twait").value,10)||10));
   $("mkgo").disabled=true;err("");$("mkgo").textContent="방을 만드는 중…";
   /* 연결이 막히면 Firebase는 오류 없이 계속 기다리므로 직접 알려 준다 */
   const slow=setTimeout(()=>err("Firebase 서버에 연결되지 않고 있어요. 계속 시도하는 중입니다.\n오래 걸리면 새로고침하거나, 다른 와이파이나 휴대폰 핫스팟으로 바꾸고, 광고 차단 프로그램을 꺼 보세요."),7000);
@@ -748,8 +772,8 @@ $("mkgo").onclick=async()=>{
     room=String(1000+Math.floor(Math.random()*9000));
     try{
       if((await get(R("hostUid"))).exists())continue;
-      await set(R(),{hostUid:uid,createdAt:serverTimestamp(),config:{teams:names},state:{phase:"lobby",round:0,qi:-1,freeChat:false}});
-      history.replaceState(null,"","#host="+room);await runHost(names);err("");return done();
+      await set(R(),{hostUid:uid,createdAt:serverTimestamp(),config:{teams:names,wait},state:{phase:"lobby",round:0,qi:-1,freeChat:false}});
+      history.replaceState(null,"","#host="+room);await runHost(names,wait);err("");return done();
     }catch(e){err("방을 만들지 못했어요. ("+(e.code||e.message)+")\n새로고침한 뒤 다시 해 보세요.");break}
   }
   done();
@@ -759,7 +783,9 @@ $("mkgo").onclick=async()=>{
 let cur=null;
 const curQ=()=>{if(cur?.key!==S.key){try{cur=JSON.parse(store.get("quizapp-cur-"+room))}catch{cur=null}}return cur?.key===S.key?cur:null};
 
-async function runHost(teams){
+let WAIT=10;
+async function runHost(teams,wait){
+  WAIT=wait||(await get(R("config/wait")).catch(()=>null))?.val()||10;
   T=teams!==undefined?teams:(await get(R("config/teams")).catch(()=>null))?.val()||null;
   show("host");watchNet();
   const url=location.origin+location.pathname+"#room="+room;
@@ -770,18 +796,18 @@ async function runHost(teams){
   onValue(R("players"),s=>{P=s.val()||{};drawScore();drawHost()});
   onValue(R("scores"),s=>{SC=s.val()||{};drawScore();drawHost()});
   let qi=null;
-  onValue(R("state"),s=>{S=s.val()||{phase:"gone"};$("free").checked=!!S.freeChat;if(S.qi!==qi){qi=S.qi;drawPick(true)}watchRound(true,onBuzz);onBuzz()});
+  onValue(R("state"),s=>{S=readState(s.val());$("free").checked=!!S.freeChat;if(S.qi!==qi){qi=S.qi;drawPick(true)}watchRound(true,onBuzz);onBuzz()});
   watchImg(drawHost);
   watchChat($("hchat"),drawHost);
   setInterval(tick,100);
 }
 function drawPick(next){
   const keep=next?(S.qi??-1)+1:+$("pick").value;
-  $("pick").replaceChildren(...QS.map((q,i)=>new Option(`${i+1}번 · ${MODE[q.m]} · ${TYPE[q.t]}${imgIds(q).length?" · 이미지":""}`,i)));
+  $("pick").replaceChildren(...QS.map((q,i)=>new Option(`${i+1}번 · ${q.m==="rep"&&!T?"동시 답변(개인전)":MODE[q.m]} · ${TYPE[q.t]}${imgIds(q).length?" · 이미지":""}`,i)));
   $("pick").value=String(keep);if($("pick").selectedIndex<0)$("pick").value="";
 }
 const nextUp=f=>order().find(o=>!f[o.u]);
-let giving=null,verdict=null,late=null;
+let giving=null,verdict=null,late=null,fullAt=0,ended=0;
 function onBuzz(){
   if(S.phase==="open"&&S.mode==="buzz"){
     const n=nextUp(S.failed||{});
@@ -800,8 +826,15 @@ function tick(){
       else if(!verdict.done&&Date.now()>=verdict.at){verdict.done=true;act[verdict.ok?"bO":"bX"]()}
     }else if(late!==id&&now()>endAt()+1500){late=id;act.bX()}
   }
+  if(S.phase==="wait"&&!starting){
+    /* 사람이 있는 팀이 모두 대표를 정하면 잠깐 보여 준 뒤 바로 시작한다 */
+    const rs=waitReps(),need=T.map((_,i)=>i).filter(i=>Object.values(P).some(p=>p.online&&p.team===i)),full=need.length>0&&need.every(i=>rs["t"+i]);
+    fullAt=full?fullAt||Date.now():0;
+    if(!secs()&&ended!==S.openAt){ended=S.openAt;drawHost()}
+    if(Object.keys(rs).length&&(now()>endAt()+800||(full&&Date.now()-fullAt>1800)))act.bS();
+  }
   if(S.phase==="open"&&S.mode==="all"){
-    const on=Object.keys(P).filter(u=>P[u].online);
+    const on=Object.keys(P).filter(u=>P[u].online&&(!S.reps||repList().includes(u)));
     if(now()>endAt()+1800||(on.length&&on.every(u=>A[u])))act.bP();
   }
 }
@@ -821,7 +854,8 @@ function drawBar(){
   const l=Math.max(0,Math.min(1,(endAt()-now())/(S.limit*1000))),a=S.phase==="answering",v=a&&verdict?.id===S.key+S.turnUid&&turnAns()?verdict:null;
   $("bar").firstElementChild.style.transform=`scaleX(${v?0:l})`;
   $("note").textContent=v?(v.ok?"정답!":curQ()?.t==="sa"&&!v.done?`등록된 정답과 달라요. ${Math.max(0,Math.ceil((v.at-Date.now())/1000))}초 뒤 오답 처리합니다.`:"오답!")
-    :a?(l?"정답 입력 "+secs()+"초":"시간 초과"):(l?secs()+"초":"시간 끝")+` · ${Object.keys(A).length}명 제출`;
+    :S.phase==="wait"?(l?secs()+"초 안에 팀마다 한 명씩 눌러 주세요":Object.keys(waitReps()).length?"모집 끝!":"아무도 누르지 않았어요. '다시 모집'을 누르세요.")
+    :a?(l?"정답 입력 "+secs()+"초":"시간 초과"):(l?secs()+"초":"시간 끝")+` · ${Object.keys(A).length}${S.reps?"팀":"명"} 제출`;
 }
 /* 동시 답변을 같은 답끼리 묶는다 */
 function groups(){
@@ -830,11 +864,11 @@ function groups(){
   return g;
 }
 function drawHost(){
-  const f=S.phase,a=f==="answering",lobby=f==="lobby",closed=f==="closed",end=f==="end",all=S.mode==="all",inQ=f==="open"||a||f==="locked"||closed,o=order(),st=$("stage");
+  const w=S.phase==="wait",unit=S.reps?"팀":"명",f=S.phase,a=f==="answering",lobby=f==="lobby",closed=f==="closed",end=f==="end",all=S.mode==="all",inQ=f==="open"||a||f==="locked"||closed,o=order(),st=$("stage");
   const win=closed&&!all&&S.winName,wins=closed&&all?Object.keys(S.results||{}):[];
   st.className=(inQ?"q ":"")+(a?"hit":win||wins.length||end?"good":"");
   $("bigqr").hidden=$("link").hidden=!lobby;$("sideqr").hidden=lobby;
-  $("round").textContent=lobby?"QR을 찍거나 방 번호로 들어오세요":inQ?`${S.round}번째 문제 · ${MODE[S.mode]} · ${S.pt}점`:end?"최종 결과":"";
+  $("round").textContent=lobby?"QR을 찍거나 방 번호로 들어오세요":inQ||w?`${S.round}번째 문제 · ${w||S.reps?"팀 대표":MODE[S.mode]} · ${S.pt}점`:end?"최종 결과":"";
   $("qtext").hidden=!inQ||!S.q;$("qtext").textContent=inQ?S.q:"";$("qtext").className=(S.q||"").length>60?"long":"";
   drawImg($("qimg"),inQ);
   /* 보기 / 공개된 답 묶음 */
@@ -847,14 +881,15 @@ function drawHost(){
   redraw($("opts"),[S.key,f,cards,S.results,S.answer,pics],()=>cards.map(c=>{
     const ok=closed&&(all&&c.us.length?c.us.every(u=>S.results?.[u]):!!q&&judge(q,c.v)),b=el("button",ok?"ok":"");if(pics)picOf(b,c.v);
     if(c.n)b.append(el("b","",c.n));if(c.x)b.append(el("span","",c.x));
-    if(fix){b.append(el("i","",c.us.length+"명"+(ok?" ✓":"")));b.title=c.us.map(u=>P[u]?.name).join(", ")+"\n누르면 정답/오답을 바꿉니다";b.onclick=()=>flip(c.us,!ok);b.disabled=!c.us.length}
+    if(fix){b.append(el("i","",c.us.length+unit+(ok?" ✓":"")));b.title=c.us.map(u=>P[u]?.name).join(", ")+"\n누르면 정답/오답을 바꿉니다";b.onclick=()=>flip(c.us,!ok);b.disabled=!c.us.length}
     else b.tabIndex=-1;
     return b}));
   let big="";
   if(lobby)big=room;else if(a)big=P[S.turnUid]?.name||"";else if(f==="gone")big="게임 종료";
+  else if(w)big="팀 대표를 정하세요!";
   else if(f==="open")big=all?"":"버저를 누르세요!";
-  else if(f==="locked")big=`답변 마감! ${Object.keys(A).length}명 제출`;
-  else if(closed)big=win?S.winName+" 정답!":all?(wins.length?wins.length+"명 정답!":"맞힌 사람이 없어요"):"맞힌 사람이 없어요";
+  else if(f==="locked")big=`답변 마감! ${Object.keys(A).length}${unit} 제출`;
+  else if(closed)big=win?S.winName+" 정답!":all?(wins.length?wins.length+unit+" 정답!":"맞힌 사람이 없어요"):"맞힌 사람이 없어요";
   let rankL=[];
   if(end){rankL=(T?T.map((t,i)=>({name:t,s:teamSum(i)})):Object.keys(P).map(u=>({name:P[u].name,s:total(u)}))).sort((x,y)=>y.s-x.s);rankL.forEach(x=>x.r=1+rankL.filter(y=>y.s>x.s).length);
     big=rankL.length?rankL.filter(x=>x.r===1).map(x=>x.name).slice(0,4).join(", ")+" 1위!":"참가자가 없어요"}
@@ -863,12 +898,13 @@ function drawHost(){
   $("ansbox").hidden=!at;$("ansbox").textContent=at;
   $("bar").hidden=!timed();
   if(timed())drawBar();
-  else $("note").textContent=lobby&&!QS.length?"등록한 문제가 없어요. 아래 '문제 등록'에서 추가하세요.":f==="open"&&o.length?"아직 누르지 않은 사람에게 기회가 있어요":wins.length?wins.map(u=>P[u]?.name).slice(0,12).join(", ")+(wins.length>12?` 외 ${wins.length-12}명`:""):"";
-  $("order").replaceChildren(...(end?rankL.slice(0,8).map(x=>el("li","",`${x.r}위 ${x.name} ${x.s}점`)):inQ&&!all?o.slice(0,8).map((x,i)=>el("li",S.failed?.[x.u]?"fail":a&&x.u===S.turnUid?"now":"",`${i+1}위 ${x.name}`+(i?` +${((x.at-o[0].at)/1000).toFixed(3)}초`:""))):[]));
-  $("bS").firstElementChild.textContent=starting?"이미지 보내는 중…":f==="locked"?"정답 공개":"문제 시작";
-  $("bS").disabled=starting||!(f==="locked"||((lobby||closed||end)&&QS[$("pick").value]));
+  else $("note").textContent=lobby&&!QS.length?"등록한 문제가 없어요. 아래 '문제 등록'에서 추가하세요.":f==="open"&&o.length?"아직 누르지 않은 사람에게 기회가 있어요":wins.length?wins.map(u=>S.reps?(T?.[P[u]?.team]||"")+" "+P[u]?.name:P[u]?.name).slice(0,12).join(", ")+(wins.length>12?` 외 ${wins.length-12}명`:""):"";
+  const reps=w?waitReps():S.reps;$("order").classList.toggle("reps",!!(w||(S.reps&&inQ)));
+  $("order").replaceChildren(...((w||(S.reps&&inQ))&&T?T.map((t,i)=>{const u=reps["t"+i],li=el("li",u?"":"none"),d=el("i","dot");d.style.background=TCOL[i];li.append(d,`${t}: ${u?P[u]?.name||"?":w?"모집 중":"대표 없음"}${u&&!w&&f!=="closed"?(A[u]?" ✓":" …"):""}`);return li}):end?rankL.slice(0,8).map(x=>el("li","",`${x.r}위 ${x.name} ${x.s}점`)):inQ&&!all?o.slice(0,8).map((x,i)=>el("li",S.failed?.[x.u]?"fail":a&&x.u===S.turnUid?"now":"",`${i+1}위 ${x.name}`+(i?` +${((x.at-o[0].at)/1000).toFixed(3)}초`:""))):[]));
+  $("bS").firstElementChild.textContent=starting?"준비 중…":w?(secs()||Object.keys(waitReps()).length?"바로 시작":"다시 모집"):f==="locked"?"정답 공개":"문제 시작";
+  $("bS").disabled=starting||!((w&&(!secs()||Object.keys(waitReps()).length>0))||f==="locked"||((lobby||closed||end)&&QS[$("pick").value]));
   $("bO").disabled=$("bX").disabled=!a;
-  $("bP").firstElementChild.textContent=all&&f==="open"?"답변 마감":"문제 넘기기";$("bP").disabled=!(a||f==="open");
+  $("bP").firstElementChild.textContent=all&&f==="open"?"답변 마감":"문제 넘기기";$("bP").disabled=!(a||w||f==="open")||starting;
   $("bR").disabled=!closed;
 }
 $("pick").onchange=e=>{drawHost();e.target.blur()};
@@ -878,6 +914,20 @@ function flip(us,ok){
   update(R(),u);
 }
 let starting=false;
+const CLEAR={wait:null,reps:null,q:null,opts:null,turnUid:null,turnAt:null,failed:null,winUid:null,winName:null,results:null,answer:null};
+async function openQ(q,i,n,reps=null){
+  const key="r"+n;starting=true;drawHost();
+  try{
+    /* 이미지를 먼저 서버에 올린 뒤 문제를 연다. 그래야 모두 같은 때에 보고 누른다 */
+    const src=await getImg(q.img),o={};if(q.oi)for(let j=0;j<q.oi.length;j++){const x=await getImg(q.oi[j]);if(x)o[j]=x}
+    const send=src||Object.keys(o).length?{key,src:src||null,o}:null;
+    if(send||IMG)try{await set(R("config/img"),send)}catch{alert("이미지를 보내지 못했어요. 이미지 없이 시작합니다.")}
+    cur={...q,key};store.set("quizapp-cur-"+room,JSON.stringify(cur));
+    starting=false;
+    /* 개인전에서는 팀 대표 문제를 전원 동시 답변으로 진행한다 */
+    update(R("state"),{...CLEAR,phase:"open",round:n,key,qi:i,mode:q.m==="buzz"?"buzz":"all",type:q.t,q:q.q,opts:q.o||null,limit:q.sec,pt:q.pt,openAt:serverTimestamp(),reps});
+  }finally{starting=false;drawHost()}
+}
 const act={
   async bS(){
     if(starting)return;
@@ -886,19 +936,21 @@ const act={
       for(const u in A)if(q&&judge(q,A[u].v)){up["scores/"+u+"/"+S.key]=S.pt;up["state/results/"+u]=true;n++}
       tone(n?[660,880,1320]:[180,140],.3,"triangle",.3);return update(R(),up);
     }
+    if(S.phase==="wait"){
+      const q=curQ()||QS[S.qi],reps=waitReps();if(!q)return;
+      return Object.keys(reps).length?openQ(q,S.qi,S.round,reps):update(R("state"),{openAt:serverTimestamp()});
+    }
     const i=+$("pick").value,q=QS[i];if(!q)return;
-    const n=(S.round||0)+1,key="r"+n;giving=verdict=late=null;
-    /* 이미지를 먼저 서버에 올린 뒤 문제를 연다. 그래야 모두 같은 때에 보고 누른다 */
-    const src=await getImg(q.img),o={};if(q.oi)for(let j=0;j<q.oi.length;j++){const x=await getImg(q.oi[j]);if(x)o[j]=x}
-    const send=src||Object.keys(o).length?{key,src:src||null,o}:null;
-    if(send||IMG){starting=true;drawHost();try{await set(R("config/img"),send)}catch{alert("이미지를 보내지 못했어요. 이미지 없이 시작합니다.")}finally{starting=false}}
-    cur={...q,key};store.set("quizapp-cur-"+room,JSON.stringify(cur));
-    update(R("state"),{phase:"open",round:n,key,qi:i,mode:q.m,type:q.t,q:q.q,opts:q.o||null,limit:q.sec,pt:q.pt,openAt:serverTimestamp(),turnUid:null,turnAt:null,failed:null,winUid:null,winName:null,results:null,answer:null});
+    const n=(S.round||0)+1;giving=verdict=late=null;fullAt=0;
+    if(q.m!=="rep"||!T)return openQ(q,i,n);
+    /* 대표 모집: 문제 내용은 아직 서버에 올리지 않는다 */
+    const key="r"+n+"w";cur={...q,key};store.set("quizapp-cur-"+room,JSON.stringify(cur));tone([660,880],.2,"triangle",.25);
+    update(R("state"),{...CLEAR,phase:"open",wait:true,round:n,key,qi:i,mode:"buzz",type:q.t,limit:WAIT,pt:q.pt,openAt:serverTimestamp()});
   },
   bO(){const u=S.turnUid,q=curQ();if(!u)return;tone([660,880,1320],.3,"triangle",.3);update(R(),{[`scores/${u}/${S.key}`]:S.pt,"state/phase":"closed","state/winUid":u,"state/winName":P[u]?.name||"?","state/answer":q?ansText(q):null,"state/turnUid":null})},
   bX(){if(!S.turnUid)return;tone([180,140],.4,"sawtooth",.15);const f={...S.failed,[S.turnUid]:true},n=nextUp(f);
     update(R("state"),n?{failed:f,turnUid:n.u,turnAt:serverTimestamp()}:{failed:f,phase:"open",turnUid:null,turnAt:null})},
-  bP(){if(S.mode==="all")return update(R("state"),{phase:"locked"});const q=curQ();update(R("state"),{phase:"closed",turnUid:null,winUid:null,winName:null,answer:q?ansText(q):null})},
+  bP(){if(S.phase==="wait")return update(R("state"),{...CLEAR,phase:"closed",type:"sa"});if(S.mode==="all")return update(R("state"),{phase:"locked"});const q=curQ();update(R("state"),{phase:"closed",turnUid:null,winUid:null,winName:null,answer:q?ansText(q):null})},
   bR(){tone([660,880,1320,1760],.3,"triangle",.3);update(R("state"),{phase:"end"})}
 };
 for(const k in act)$(k).onclick=()=>{act[k]();$(k).blur()};

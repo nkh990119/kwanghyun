@@ -63,10 +63,17 @@ h1,h2,.disp{font-family:var(--disp);font-weight:400;line-height:1.1}
 #qs button{background:none;min-width:36px;height:36px;border-radius:8px;color:var(--soft);font-weight:700;white-space:nowrap}
 #qs button:hover{background:var(--line);color:#fff}
 #qs img{width:56px;height:42px;object-fit:cover;border-radius:6px;background:#fff;flex:none}
-#fimg{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:2px dashed var(--line);border-radius:12px;padding:12px}
-#fimg.over{border-color:var(--yellow)}
-#fimg img{max-width:100%;max-height:160px;border-radius:8px;background:#fff}
-#fimg .btn{padding:8px 14px;min-height:44px}
+.slot{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.slot img{border-radius:8px;background:#fff;object-fit:contain}
+.slot .btn{padding:6px 12px;min-height:44px;font-size:14px;white-space:nowrap}
+#fimg{border:2px dashed var(--line);border-radius:12px;padding:12px}
+#fimg img{max-width:100%;max-height:160px}
+.opt .slot{flex:none;gap:4px;flex-wrap:nowrap}
+.opt .slot img{width:58px;height:44px}
+.over{outline:3px dashed var(--yellow);outline-offset:4px;border-radius:10px}
+.steps{padding-left:1.3em;display:grid;gap:12px}
+.steps .btn{margin-top:6px}
+details summary{cursor:pointer;font-weight:700;padding:8px 0}
 .hint{color:var(--soft);font-size:14px}
 /* 참가자 */
 #play{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
@@ -85,6 +92,9 @@ h1,h2,.disp{font-family:var(--disp);font-weight:400;line-height:1.1}
 #buzz{width:min(58vw,34dvh);aspect-ratio:1;border-radius:50%;background:var(--red);color:#fff;font:400 clamp(36px,13vw,60px)/1 var(--disp);box-shadow:0 14px 0 var(--red2),0 14px 0 10px var(--ink);margin:6px 0 26px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 #buzz:active{transform:translateY(10px);box-shadow:0 4px 0 var(--red2),0 4px 0 10px var(--ink)}
 #popts{width:100%;max-width:520px;display:grid;gap:10px}
+#popts.pics{grid-template-columns:1fr 1fr}
+#popts.pics button{flex-direction:column;gap:6px;padding:8px;justify-content:center;text-align:center}
+#popts.pics img{max-width:100%;height:14dvh;object-fit:contain;border-radius:8px}
 #popts.ox{grid-template-columns:1fr 1fr}
 #popts button{display:flex;gap:12px;align-items:center;text-align:left;background:#fff;color:var(--ink);font-weight:700;font-size:18px;border-radius:12px;padding:12px 16px;min-height:54px}
 #popts button b{font:400 24px/1 var(--disp)}
@@ -137,6 +147,13 @@ h1,h2,.disp{font-family:var(--disp);font-weight:400;line-height:1.1}
 #qimg{max-width:100%;max-height:34vh;border-radius:14px;background:#fff}
 #stage.hit #qimg,#stage.good #qimg{max-height:26vh}
 #opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(1000px,100%)}
+#opts.pics{grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+#opts.pics button{flex-direction:column;gap:8px;padding:10px;text-align:center;justify-content:center}
+#opts.pics button img{max-width:100%;height:20vh;object-fit:contain;border-radius:8px}
+#opts.pics button i{margin:0}
+#stage.optpics #qimg{max-height:22vh}
+#stage.optpics.hit #opts img,#stage.optpics.good #opts img{height:15vh}
+#stage.optpics.hit #qimg,#stage.optpics.good #qimg{max-height:15vh}
 #opts.one{grid-template-columns:1fr}
 #opts button{display:flex;align-items:center;gap:14px;background:#fff;color:var(--ink);border-radius:14px;padding:14px 20px;font-weight:700;font-size:clamp(18px,1.9vw,36px);text-align:left;cursor:default}
 #opts button b{font:400 1.3em/1 var(--disp)}
@@ -228,11 +245,7 @@ h1,h2,.disp{font-family:var(--disp);font-weight:400;line-height:1.1}
 <main id="edit" class="view" hidden>
   <div class="in">
     <header><h1>문제 등록</h1>
-      <button class="btn line" id="xform">엑셀 양식 받기</button>
-      <button class="btn line" id="xout">파일로 저장</button>
-      <button class="btn line" id="xin">파일 불러오기</button>
       <button class="btn" id="edback">처음 화면</button>
-      <input type="file" id="xfile" accept=".csv,.tsv,.txt,.json" hidden>
     </header>
     <div style="display:grid;gap:24px">
       <form class="box" id="qf">
@@ -242,7 +255,8 @@ h1,h2,.disp{font-family:var(--disp);font-weight:400;line-height:1.1}
           <label>형식<select class="fld" id="ft"><option value="mc">객관식<option value="sa">주관식<option value="ox">OX</select></label>
         </div>
         <label>문제<textarea class="fld" id="fq" rows="3" maxlength="300"></textarea></label>
-        <div id="fimg"><img id="fprev" alt="등록할 이미지 미리보기" hidden><button type="button" class="btn line" id="fpick">이미지 넣기</button><button type="button" class="btn line" id="fdel" hidden>이미지 빼기</button><span class="hint">선택 사항. 파일을 끌어다 놓거나 복사한 이미지를 붙여 넣어도 됩니다.</span><input type="file" id="ffile" accept="image/*" hidden></div>
+        <div><b>문제 이미지 (선택)</b><div id="fimg" class="slot" data-slot="q"></div><span class="hint">이미지 없이 글만 적어도 됩니다. 파일을 끌어다 놓거나 복사한 이미지를 붙여 넣어도 돼요.</span></div>
+        <input type="file" id="ffile" accept="image/*" hidden>
         <div id="fo" style="display:grid;gap:8px"></div>
         <label id="fsa">정답<input class="fld" id="fa" maxlength="200" autocomplete="off"><span class="hint">여러 답을 인정하려면 | 로 나눠 적으세요. 예: 서울|서울특별시. 띄어쓰기, 문장부호, 대소문자는 무시하고 비교합니다.</span></label>
         <label id="fox">정답<select class="fld" id="fx"><option>O<option>X</select></label>
@@ -254,16 +268,26 @@ h1,h2,.disp{font-family:var(--disp);font-weight:400;line-height:1.1}
         <div style="display:flex;gap:10px"><button class="btn" id="fgo">문제 추가</button><button type="button" class="btn line" id="fno" hidden>수정 취소</button></div>
       </form>
       <div class="box">
-        <h2>엑셀에서 붙여넣기</h2>
-        <p class="hint">열 순서: 방식, 형식, 문제, 정답, 시간, 점수, 보기1~보기5. 엑셀에서 셀을 복사해 그대로 붙여 넣으세요. 객관식 정답은 "2번"처럼 적거나 보기 내용을 그대로 적습니다. 이미지는 목록에 추가한 뒤 "수정"에서 넣으세요.</p>
-        <textarea class="fld" id="pt" rows="5" aria-label="엑셀 붙여넣기" placeholder="버저	객관식	가장 큰 행성은?	2번	15	1	지구	목성	화성	금성"></textarea>
+        <h2>엑셀로 한 번에 등록</h2>
+        <ol class="steps">
+          <li><b>양식을 받습니다.</b> 작성 방법과 예시가 함께 들어 있어요.<br><button class="btn line" id="xform">엑셀 양식 받기</button></li>
+          <li><b>한 줄에 한 문제씩 적습니다.</b> 이미지는 원하는 칸에 [삽입 → 그림]으로 넣으면 문제와 보기에 그대로 들어갑니다. 없어도 됩니다.</li>
+          <li><b>작성한 파일을 불러옵니다.</b><br><button class="btn" id="xin">엑셀 불러오기</button></li>
+        </ol>
         <p class="err" id="perr" role="alert"></p>
-        <button class="btn" id="pgo">목록에 추가</button>
+        <div id="xask" hidden style="display:grid;gap:8px"><button class="btn" id="xadd"></button><button class="btn line" id="xrep"></button><button class="btn line" id="xno">취소</button></div>
+        <input type="file" id="xfile" accept=".xlsx,.csv,.tsv,.txt,.json" hidden>
+        <details><summary>엑셀 표를 복사해서 붙여넣기 (글만)</summary>
+          <p class="hint">양식과 같은 열 순서로 셀을 복사해 붙여 넣으세요. 이미지는 복사되지 않으니 이미지가 있으면 위의 "엑셀 불러오기"를 쓰세요.</p>
+          <textarea class="fld" id="pt" rows="4" aria-label="엑셀 표 붙여넣기"></textarea>
+          <button class="btn line" id="pgo" style="margin-top:8px">붙여넣은 표 등록</button>
+        </details>
       </div>
     </div>
     <div style="display:grid;gap:12px">
       <h2 id="qn"></h2>
-      <p class="hint">문제와 정답은 이 브라우저에만 저장됩니다. 다른 컴퓨터로 진행하려면 파일로 저장해 옮기세요.</p>
+      <p class="hint">문제와 정답은 이 브라우저에만 저장됩니다. 다른 컴퓨터로 진행하려면 엑셀로 저장해 옮긴 뒤 불러오세요. 이미지도 함께 저장됩니다.</p>
+      <button class="btn line" id="xout">엑셀로 저장</button>
       <ol id="qs"></ol>
       <button class="btn line" id="qclr">전체 삭제</button>
     </div>
@@ -345,13 +369,14 @@ const imgDb=(mode,f)=>(idb??=new Promise((ok,no)=>{const q=indexedDB.open("quiza
 const getImg=id=>id?imgDb("readonly",o=>o.get(id)).catch(()=>null):Promise.resolve(null);
 const putImg=async src=>{const id="i"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);await imgDb("readwrite",o=>o.put(src,id));return id};
 const isImg=x=>typeof x==="string"&&/^data:image\/(jpeg|png|webp);base64,/.test(x);
-/* 긴 변 1200px JPEG로 줄인다 */
-async function shrink(file){
+/* 긴 변을 max px(문제 1200, 보기 640)로 줄여 JPEG로 만든다. crop은 엑셀에서 자른 비율 */
+const OPTPX=640;
+async function shrink(file,max=1200,crop=null){
   const url=URL.createObjectURL(file),im=new Image();
   try{im.src=url;await im.decode()}catch{throw new Error("이 이미지는 열 수 없어요. JPG나 PNG 파일로 바꿔서 넣어 주세요.")}finally{URL.revokeObjectURL(url)}
-  const w=im.naturalWidth||800,h=im.naturalHeight||600,k=Math.min(1,1200/Math.max(w,h)),c=el("canvas"),g=c.getContext("2d");
-  c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
-  let out;for(const q of [.82,.65,.45]){out=c.toDataURL("image/jpeg",q);if(out.length<4e5)break}
+  const [l,t,rt,b]=crop||[0,0,0,0],W=im.naturalWidth||800,H=im.naturalHeight||600,w=Math.max(1,W*(1-l-rt)),h=Math.max(1,H*(1-t-b)),k=Math.min(1,max/Math.max(w,h)),c=el("canvas"),g=c.getContext("2d");
+  c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,W*l,H*t,w,h,0,0,c.width,c.height);
+  let out;for(const q of [.82,.65,.45]){out=c.toDataURL("image/jpeg",q);if(out.length<max*330)break}
   return out;
 }
 const loadQ=()=>{try{QS=JSON.parse(store.get(QKEY))||[]}catch{QS=[]}};
@@ -359,10 +384,10 @@ const saveQ=()=>{if(!store.set(QKEY,JSON.stringify(QS)))alert("브라우저에 �
 loadQ();
 const norm=s=>{const x=String(s).normalize("NFKC").toLowerCase().trim();return x.replace(/[\s\p{P}\p{S}]/gu,"")||x};
 const judge=(q,v)=>q.t==="sa"?q.a.split("|").some(a=>a.trim()&&norm(a)===norm(v)):q.t==="mc"?v===String(q.a+1):v===q.a;
-const ansText=q=>q.t==="mc"?NUM[q.a]+" "+q.o[q.a]:q.t==="sa"?q.a.split("|")[0].trim():q.a;
-const label=(t,v,o)=>t==="mc"?NUM[v-1]+" "+(o?.[v-1]??""):v;
+const ansText=q=>q.t==="mc"?label("mc",q.a+1,q.o):q.t==="sa"?q.a.split("|")[0].trim():q.a;
+const label=(t,v,o)=>t==="mc"?(NUM[v-1]+" "+(o?.[v-1]??"")).trim():v;
+const imgIds=q=>[q.img,...(q.oi||[])].filter(Boolean);
 
-const HEAD=["방식","형식","문제","정답","시간","점수","보기1","보기2","보기3","보기4","보기5"];
 function parseTable(text){
   text=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n");
   const d=text.includes("\t")?"\t":",",rows=[];let row=[],c="",q=false;
@@ -375,48 +400,68 @@ function parseTable(text){
   row.push(c);rows.push(row);
   return rows.map(r=>r.map(x=>x.trim())).filter(r=>r.some(x=>x));
 }
-function toQ(r){
-  const [m,t,q,a,sec,pt,...rest]=r,bad=x=>{throw new Error(x)};
-  const mode=/버저|선착순|buzz/i.test(m||"")?"buzz":/동시|전원|all/i.test(m||"")?"all":bad("방식은 '버저' 또는 '동시'로 적어 주세요.");
-  const type=/객관/.test(t||"")?"mc":/주관/.test(t||"")?"sa":/^[o0ㅇ]\s*\/?\s*x$/i.test(t||"")?"ox":bad("형식은 '객관식', '주관식', 'OX' 중 하나로 적어 주세요.");
-  if(!q)bad("문제가 비어 있어요.");
+/* x: {m,t,q,a,sec,pt,o:[5],img,oimg:[5]} 글자로 된 한 문제. img는 있는지만 본다 */
+function toQ({m,t,q="",a,sec,pt,o:opt=[],img,oimg=[]}){
+  const bad=x=>{throw new Error(x)};
+  const mode=/버저|선착순|buzz/i.test(m||"")?"buzz":/동시|전원|all/i.test(m||"")?"all":bad("답변 방식에서 '버저' 또는 '동시 답변'을 골라 주세요.");
+  const type=/객관/.test(t||"")?"mc":/주관/.test(t||"")?"sa":/^[o0ㅇ○]\s*\/?\s*[x×]$/i.test(t||"")?"ox":bad("형식에서 '객관식', '주관식', 'OX' 중 하나를 골라 주세요.");
+  if(!q&&!img)bad("문제 글이나 문제 이미지를 넣어 주세요.");
   if(q.length>300)bad("문제는 300자까지 쓸 수 있어요.");
   if(!a)bad("정답이 비어 있어요.");
   const n=(v,d,lo,hi,k)=>{if(!v)return d;const x=parseInt(v,10);return x>=lo&&x<=hi?x:bad(`${k}은(는) ${lo}~${hi} 사이로 적어 주세요.`)};
   const Q={m:mode,t:type,q,sec:n(sec,mode==="buzz"?15:20,5,300,"시간"),pt:n(pt,1,1,100,"점수")};
   if(type==="mc"){
-    const o=rest.slice(0,5);while(o.length&&!o.at(-1))o.pop();
-    if(o.length<2||o.some(x=>!x))bad("보기를 2개 이상, 빈칸 없이 적어 주세요.");
+    const has=[0,1,2,3,4].map(i=>!!(opt[i]||oimg[i])),len=has.lastIndexOf(true)+1,o=Array.from({length:len},(_,i)=>opt[i]||"");
+    if(len<2)bad("보기를 2개 이상 넣어 주세요. 글자나 이미지 중 하나만 있어도 됩니다.");
+    if(has.indexOf(false)>=0&&has.indexOf(false)<len)bad(`보기 ${has.indexOf(false)+1}번 칸이 비어 있어요. 빈 보기 없이 앞에서부터 채워 주세요.`);
     if(o.some(x=>x.length>80))bad("보기는 80자까지 쓸 수 있어요.");
-    const num=/^([1-5])\s*번?$/.exec(a.normalize("NFKC")),sure=/번$/.test(a)||/^[①-⑤]$/.test(a),byText=o.indexOf(a),byNum=num&&+num[1]<=o.length?+num[1]-1:-1;
+    const num=/^([1-5])\s*번?$/.exec(a.normalize("NFKC")),sure=/번$/.test(a)||/^[①-⑤]$/.test(a),byText=o.indexOf(a),byNum=num&&+num[1]<=len?+num[1]-1:-1;
     if(!sure&&byText>=0&&byNum>=0&&byText!==byNum)bad(`정답 '${a}'이(가) ${a}번인지 보기 내용인지 알 수 없어요. '2번'처럼 적어 주세요.`);
     Q.o=o;Q.a=sure?byNum:byText>=0?byText:byNum;
-    if(Q.a<0)bad("정답이 보기에 없어요.");
+    if(Q.a<0)bad("정답이 보기에 없어요. '2번'처럼 번호로 적어 주세요.");
   }else if(type==="ox")Q.a=/^[o0ㅇ○]$/i.test(a)?"O":/^[x×]$/i.test(a)?"X":bad("OX 정답은 O 또는 X로 적어 주세요.");
   else{if(!a.split("|").some(x=>x.trim()))bad("정답이 비어 있어요.");Q.a=a}
   return Q;
 }
-function addTable(text){
-  const rows=parseTable(text),out=[],errs=[];
-  rows.forEach((r,i)=>{if(r[0]==="방식"&&r[1]==="형식")return;try{out.push(toQ(r))}catch(e){errs.push(`${i+1}번째 줄: ${e.message}`)}});
-  if(!errs.length&&out.length){QS.push(...out);saveQ();drawQs()}
-  return errs.length?errs.slice(0,5).join("\n")+(errs.length>5?`\n외 ${errs.length-5}줄`:"")+"\n고친 뒤 다시 넣어 주세요. 아직 아무것도 추가하지 않았어요.":out.length?`${out.length}문제를 추가했어요.`:"추가할 문제가 없어요.";
+/* 붙여넣은 표 한 줄: 새 양식(번호부터), 번호 없는 새 양식, 예전 양식을 모두 읽는다 */
+function fromRow(r){
+  if(/^\d*$/.test(r[0]))r=r.slice(1);
+  const old=!!r[3]; /* 새 양식의 이 칸은 문제 이미지라 붙여넣으면 늘 비어 있다 */
+  return old?{m:r[0],t:r[1],q:r[2],a:r[3],sec:r[4],pt:r[5],o:r.slice(6,11)}:{m:r[0],t:r[1],q:r[2],o:r.slice(4,9),a:r[9],sec:r[10],pt:r[11]};
 }
-const toRow=q=>[q.m==="buzz"?"버저":"동시",TYPE[q.t],q.q,q.t==="mc"?q.a+1+"번":q.a,q.sec,q.pt,...(q.o||[])];
-const saveCsv=(name,qs)=>download(name,"text/csv","\uFEFF"+[HEAD,...qs.map(toRow)].map(r=>r.map(c=>/[",\n]/.test(c)?'"'+String(c).replace(/"/g,'""')+'"':c).join(",")).join("\r\n"));
-/* 이미지가 있으면 문제와 이미지를 한 파일(.json)에 담는다 */
-async function saveJson(name,qs){
-  const list=[];for(const q of qs)list.push({row:toRow(q).map(String),img:await getImg(q.img)||undefined});
-  download(name,"application/json",JSON.stringify({quizApp:1,questions:list}));
+/* 여러 문제를 검사한다. 하나라도 잘못되면 아무것도 등록하지 않는다 */
+async function build(list,notes=[]){
+  const errs=[...notes],ok=[];
+  for(const [name,x] of list)try{ok.push([name,x,toQ(x)])}catch(e){errs.push(`${name}: ${e.message}`)}
+  const out=[];
+  if(!errs.length)for(const [name,x,q] of ok)try{
+    const put=async(p,max)=>putImg(typeof p==="string"?p:await shrink(p.blob,max,p.crop).catch(()=>{throw new Error(`${p.where} 칸의 그림을 읽을 수 없어요. JPG나 PNG로 바꿔서 다시 넣어 주세요.`)}));
+    if(x.img)q.img=await put(x.img,1200);
+    if(q.t==="mc"&&x.oimg?.some(Boolean)){q.oi=[];for(let i=0;i<q.o.length;i++)q.oi.push(x.oimg[i]?await put(x.oimg[i],OPTPX):null)}
+    out.push(q)}catch(e){errs.push(`${name}: ${e.message||"이미지를 이 브라우저에 저장하지 못했어요."}`)}
+  if(errs.length)throw new Error(errs.slice(0,6).join("\n")+(errs.length>6?`\n외 ${errs.length-6}건`:"")+"\n\n고친 뒤 다시 불러와 주세요. 아직 아무것도 등록하지 않았어요.");
+  if(!out.length)throw new Error("등록할 문제가 없어요.");
+  return out;
 }
-async function addJson(text){
-  let d;try{d=JSON.parse(text)}catch{}
-  if(!d||!Array.isArray(d.questions))return "퀴즈 앱에서 저장한 파일이 아니에요.";
-  try{
-    const qs=d.questions.map((x,i)=>{try{return toQ(x.row)}catch(e){throw new Error(`${i+1}번 문제: ${e.message}`)}});
-    for(let i=0;i<qs.length;i++)if(isImg(d.questions[i].img))qs[i].img=await putImg(d.questions[i].img);
-    QS.push(...qs);saveQ();drawQs();return `${qs.length}문제를 추가했어요.`;
-  }catch(e){return "불러오지 못했어요. "+(e.message||"")}
+const buildTable=text=>build(parseTable(text).map((r,i)=>[`${i+1}번째 줄`,r]).filter(([,r])=>!(r.includes("형식")&&r.includes("정답"))&&r.slice(1).some(Boolean)).map(([n,r])=>[n,fromRow(r)]));
+async function readFile(f){
+  const b=await f.arrayBuffer(),h=new Uint8Array(b,0,Math.min(4,b.byteLength));
+  if(h[0]===0x50&&h[1]===0x4b){const {rows,notes}=await (await import("./excel.js")).readXlsx(b);return build(rows.map(x=>[`${x.n}행`,x]),notes)}
+  if(h[0]===0xd0&&h[1]===0xcf)throw new Error("예전 엑셀 형식(.xls)이거나 암호가 걸린 파일이에요. 암호를 풀고 .xlsx로 저장해 주세요.");
+  let s;try{s=new TextDecoder("utf-8",{fatal:true}).decode(b)}catch{s=new TextDecoder("euc-kr").decode(b)}
+  if(/^\s*\{/.test(s)){let d;try{d=JSON.parse(s)}catch{}if(!Array.isArray(d?.questions))throw new Error("퀴즈 앱에서 저장한 파일이 아니에요.");
+    return build(d.questions.map((x,i)=>[`${i+1}번 문제`,{...fromRow(x.row||[]),img:isImg(x.img)?x.img:null}]))}
+  return buildTable(s);
+}
+/* 예시용 그림 */
+function shape(kind,color){const c=el("canvas");c.width=320;c.height=240;const g=c.getContext("2d");g.fillStyle="#f4f7f6";g.fillRect(0,0,320,240);g.fillStyle=color;g.beginPath();
+  if(kind==="원")g.arc(160,120,80,0,7);else if(kind==="삼각형"){g.moveTo(160,35);g.lineTo(255,200);g.lineTo(65,200)}else g.rect(85,45,150,150);g.fill();return c.toDataURL("image/jpeg",.9)}
+const samples=()=>[{m:"buzz",t:"mc",q:"태양계에서 가장 큰 행성은?",o:["지구","목성","화성","금성"],a:1,sec:15,pt:1},
+  {m:"all",t:"mc",q:"삼각형은 어느 것일까요?",o:["","",""],oimg:[shape("원","#e4572e"),shape("삼각형","#2e86ab"),shape("사각형","#f3a712")],a:1,sec:20,pt:2},
+  {m:"all",t:"sa",q:"이 도형의 이름은?",img:shape("원","#e4572e"),a:"원|동그라미",sec:20,pt:1},{m:"buzz",t:"ox",q:"고래는 물고기다.",a:"X",sec:10,pt:1}];
+async function saveXlsx(name,qs){
+  const full=[];for(const q of qs)full.push({...q,img:await getImg(q.img),oimg:q.oi?await Promise.all(q.oi.map(getImg)):[]});
+  download(name,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",await (await import("./excel.js")).writeXlsx(full,samples()));
 }
 function download(name,type,body){
   const a=el("a");a.href=URL.createObjectURL(new Blob([body],{type}));
@@ -424,22 +469,31 @@ function download(name,type,body){
 }
 
 /* ───── 문제 등록 화면 ───── */
-let editing=-1,pic=null; /* pic: 편집 중인 이미지 {id} 또는 {src} */
+let editing=-1;
+/* 이미지 자리 하나. 값은 저장된 {id} 또는 새로 넣은 {src} */
+function slot(box,name,max){
+  let p=null;const im=el("img"),pick=el("button","btn line"),del=el("button","btn line","빼기"),small=max===OPTPX;im.alt=name+" 미리보기";pick.type=del.type="button";del.setAttribute("aria-label",name+" 빼기");box.append(im,pick,del);
+  const me={get:()=>p,async set(v){p=v;const src=v&&(v.src||await getImg(v.id));if(p!==v)return;im.hidden=!src;if(src)im.src=src;else im.removeAttribute("src");del.hidden=!v;pick.hidden=small&&!!v;pick.textContent=v?"이미지 바꾸기":small?"이미지":"이미지 넣기";pick.setAttribute("aria-label",name+(v?" 바꾸기":" 넣기"))},
+    async take(f){$("ferr").textContent="";try{await me.set({src:await shrink(f,max)})}catch(x){$("ferr").textContent=x.message}},
+    save:async()=>p?p.id||(p={id:await putImg(p.src)}).id:null};
+  pick.onclick=()=>{slot.now=me;$("ffile").click()};del.onclick=()=>me.set(null);me.set(null);return me;
+}
 function runEdit(){
   show("edit");
-  for(let i=0;i<5;i++){const d=el("div","opt"),r=el("input"),t=el("input","fld");r.type="radio";r.name="fr";r.value=i;r.checked=!i;r.setAttribute("aria-label",`${i+1}번이 정답`);t.maxLength=80;t.placeholder=`보기 ${i+1}`+(i>1?" (선택)":"");t.id="fo"+i;t.setAttribute("aria-label","보기 "+(i+1));d.append(r,t);$("fo").append(d)}
+  const qs=slot($("fimg"),"문제 이미지",1200),os=[],slotAt=n=>{const d=n.closest?.("[data-slot]"),k=d?.dataset.slot;return k>=0?[os[k],d]:[qs,$("fimg")]};
+  slot.now=qs;
+  for(let i=0;i<5;i++){const d=el("div","opt"),r=el("input"),t=el("input","fld");r.type="radio";r.name="fr";r.value=i;r.checked=!i;r.setAttribute("aria-label",`${i+1}번이 정답`);t.maxLength=80;t.placeholder=`보기 ${i+1}`+(i>1?" (선택)":"");t.id="fo"+i;t.setAttribute("aria-label","보기 "+(i+1));d.append(r,t);const b=el("div","slot");d.dataset.slot=i;d.append(b);$("fo").append(d);os.push(slot(b,`보기 ${i+1} 이미지`,OPTPX))}
   const kind=()=>{const t=$("ft").value;$("fo").hidden=t!=="mc";$("fsa").hidden=t!=="sa";$("fox").hidden=t!=="ox"};
-  const setPic=async p=>{pic=p;const src=p&&(p.src||await getImg(p.id));if(pic!==p)return;$("fprev").hidden=!src;if(src)$("fprev").src=src;else $("fprev").removeAttribute("src");$("fdel").hidden=!p;$("fpick").textContent=p?"이미지 바꾸기":"이미지 넣기"};
-  const takePic=async f=>{if(!f)return;$("ferr").textContent="";try{setPic({src:await shrink(f)})}catch(x){$("ferr").textContent=x.message}};
-  $("fpick").onclick=()=>$("ffile").click();$("fdel").onclick=()=>setPic(null);
-  $("ffile").onchange=e=>{takePic(e.target.files[0]);e.target.value=""};
-  $("qf").addEventListener("paste",e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith("image/"));if(f&&!e.clipboardData.getData("text/plain")){e.preventDefault();takePic(f)}});
-  $("edit").addEventListener("dragover",e=>{if([...e.dataTransfer.types].includes("Files")){e.preventDefault();$("fimg").classList.add("over")}});
-  $("edit").addEventListener("dragleave",()=>$("fimg").classList.remove("over"));
-  $("edit").addEventListener("drop",e=>{$("fimg").classList.remove("over");if(!e.dataTransfer.files.length)return;e.preventDefault();const f=[...e.dataTransfer.files].find(f=>f.type.startsWith("image/"));if(f)takePic(f);else $("ferr").textContent="이미지 파일만 끌어다 놓을 수 있어요."});
+  $("ffile").onchange=e=>{const f=e.target.files[0];if(f)slot.now.take(f);e.target.value=""};
+  /* 보기 칸에 붙여 넣거나 놓으면 그 보기에, 그 밖에는 문제에 들어간다 */
+  $("qf").addEventListener("paste",e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith("image/"));if(f&&!e.clipboardData.getData("text/plain")){e.preventDefault();slotAt(e.target)[0].take(f)}});
+  const over=n=>document.querySelectorAll(".over").forEach(x=>x!==n&&x.classList.remove("over"));
+  $("edit").addEventListener("dragover",e=>{if([...e.dataTransfer.types].includes("Files")){e.preventDefault();const n=slotAt(e.target)[1];over(n);n.classList.add("over")}});
+  $("edit").addEventListener("dragleave",e=>{if(!e.relatedTarget)over()});
+  $("edit").addEventListener("drop",e=>{over();if(!e.dataTransfer.files.length)return;e.preventDefault();const f=[...e.dataTransfer.files],im=f.find(f=>f.type.startsWith("image/"));if(im)slotAt(e.target)[0].take(im);else if(/\.(xlsx|csv|json)$/i.test(f[0].name))load(()=>readFile(f[0]));else $("ferr").textContent="이미지나 엑셀 파일만 끌어다 놓을 수 있어요."});
   /* 어떤 문제도 쓰지 않는 이미지 정리 */
-  imgDb("readonly",o=>o.getAllKeys()).then(ks=>{const used=new Set(QS.map(q=>q.img)),dead=ks.filter(k=>!used.has(k));if(dead.length)return imgDb("readwrite",o=>{let q;for(const k of dead)q=o.delete(k);return q})}).catch(()=>{});
-  const fill=q=>{setPic(q.img?{id:q.img}:null);$("fm").value=q.m;$("ft").value=q.t;$("fq").value=q.q;$("fs").value=q.sec;$("fp").value=q.pt;$("fa").value=q.t==="sa"?q.a:"";if(q.t==="ox")$("fx").value=q.a;
+  imgDb("readonly",o=>o.getAllKeys()).then(ks=>{const used=new Set(QS.flatMap(imgIds)),dead=ks.filter(k=>!used.has(k));if(dead.length)return imgDb("readwrite",o=>{let q;for(const k of dead)q=o.delete(k);return q})}).catch(()=>{});
+  const fill=q=>{qs.set(q.img?{id:q.img}:null);os.forEach((s,i)=>s.set(q.oi?.[i]?{id:q.oi[i]}:null));$("fm").value=q.m;$("ft").value=q.t;$("fq").value=q.q;$("fs").value=q.sec;$("fp").value=q.pt;$("fa").value=q.t==="sa"?q.a:"";if(q.t==="ox")$("fx").value=q.a;
     for(let i=0;i<5;i++)$("fo"+i).value=q.o?.[i]||"";document.getElementsByName("fr")[q.t==="mc"?q.a:0].checked=true;kind()};
   const reset=()=>{editing=-1;fill({m:$("fm").value,t:$("ft").value,q:"",a:$("ft").value==="mc"?0:$("ft").value==="ox"?"O":"",sec:$("fs").value,pt:$("fp").value});$("qfh").textContent="새 문제";$("fgo").textContent="문제 추가";$("fno").hidden=true;$("ferr").textContent="";drawQs()};
   $("ft").onchange=kind;
@@ -447,17 +501,26 @@ function runEdit(){
   $("fno").onclick=reset;
   $("qf").onsubmit=async e=>{e.preventDefault();
     const t=$("ft").value,o=[0,1,2,3,4].map(i=>$("fo"+i).value.trim()),a=t==="mc"?+document.querySelector("[name=fr]:checked").value+1+"번":t==="sa"?$("fa").value.trim():$("fx").value;
-    try{const q=toQ([$("fm").value,TYPE[t],$("fq").value.trim(),a,$("fs").value,$("fp").value,...(t==="mc"?o:[])]);
-      const at=editing;
-      if(pic){$("fgo").disabled=true;try{q.img=pic.id||await putImg(pic.src)}catch{throw new Error("이미지를 이 브라우저에 저장하지 못했어요. 사생활 보호 모드이거나 저장 공간이 부족할 수 있어요.")}finally{$("fgo").disabled=false}}
+    try{const mc=t==="mc",q=toQ({m:$("fm").value,t:TYPE[t],q:$("fq").value.trim(),a,sec:$("fs").value,pt:$("fp").value,o:mc?o:[],img:qs.get(),oimg:mc?os.map(s=>s.get()):[]});
+      const at=editing;$("fgo").disabled=true;
+      try{const id=await qs.save();if(id)q.img=id;if(mc&&os.some(s=>s.get())){q.oi=[];for(let i=0;i<q.o.length;i++)q.oi.push(await os[i].save())}}
+      catch{throw new Error("이미지를 이 브라우저에 저장하지 못했어요. 사생활 보호 모드이거나 저장 공간이 부족할 수 있어요.")}finally{$("fgo").disabled=false}
       if(at>=0)QS[at]=q;else QS.push(q);saveQ();reset();$("fq").focus()}
     catch(x){$("ferr").textContent=x.message}};
-  $("pgo").onclick=()=>{const m=addTable($("pt").value);$("perr").textContent=m;if(/추가했어요/.test(m))$("pt").value=""};
-  $("xform").onclick=()=>saveCsv("퀴즈 양식.csv",[{m:"buzz",t:"mc",q:"태양계에서 가장 큰 행성은?",a:1,sec:15,pt:1,o:["지구","목성","화성","금성"]},{m:"all",t:"sa",q:"대한민국의 수도는?",a:"서울|서울특별시",sec:20,pt:1},{m:"all",t:"ox",q:"고래는 물고기다.",a:"X",sec:10,pt:1}]);
-  $("xout").onclick=()=>QS.length?(QS.some(q=>q.img)?saveJson("퀴즈 문제.json",QS):saveCsv("퀴즈 문제.csv",QS)):alert("저장할 문제가 없어요.");
+  /* 불러오기: 이미 문제가 있으면 추가할지 바꿀지 묻는다 */
+  const say=t=>{$("perr").textContent=t};
+  const commit=(q,rep)=>{$("xask").hidden=true;if(rep)QS=[];QS.push(...q);saveQ();reset();$("pt").value="";say(`${q.length}문제를 등록했어요.`)};
+  const load=async f=>{$("xask").hidden=true;say("불러오는 중…");$("perr").scrollIntoView({block:"center"});
+    try{const q=await f();if(!QS.length)return commit(q);
+      say(`${q.length}문제를 읽었어요. 지금 등록된 ${QS.length}문제는 어떻게 할까요?`);$("xadd").textContent=`그대로 두고 뒤에 ${q.length}문제 추가`;$("xrep").textContent=`모두 지우고 ${q.length}문제로 바꾸기`;$("xask").hidden=false;
+      $("xadd").onclick=()=>commit(q);$("xrep").onclick=()=>commit(q,true);$("xno").onclick=()=>{$("xask").hidden=true;say("")}}
+    catch(x){say(x.message)}};
+  $("pgo").onclick=()=>load(()=>buildTable($("pt").value));
+  const make=async(b,name,q)=>{const t=b.textContent;b.disabled=true;b.textContent="만드는 중…";try{await saveXlsx(name,q)}catch(x){alert(x.message)}finally{b.disabled=false;b.textContent=t}};
+  $("xform").onclick=e=>make(e.currentTarget,"퀴즈 문제 양식.xlsx",[]);
+  $("xout").onclick=e=>make(e.currentTarget,"퀴즈 문제.xlsx",QS);
   $("xin").onclick=()=>$("xfile").click();
-  $("xfile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await f.arrayBuffer();let s;try{s=new TextDecoder("utf-8",{fatal:true}).decode(b)}catch{s=new TextDecoder("euc-kr").decode(b)}
-    $("perr").textContent=/^\s*\{/.test(s)?await addJson(s):addTable(s);e.target.value="";$("perr").scrollIntoView({block:"center"})};
+  $("xfile").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)load(()=>readFile(f))};
   $("qclr").onclick=()=>{if(QS.length&&confirm("등록한 문제를 모두 지울까요?")){QS=[];saveQ();reset()}};
   $("edback").onclick=()=>{location.hash="";location.reload()};
   runEdit.pick=i=>{editing=i;fill(QS[i]);$("qfh").textContent=i+1+"번 문제 수정";$("fgo").textContent="수정 저장";$("fno").hidden=false;$("ferr").textContent="";drawQs();$("qf").scrollIntoView({block:"nearest"})};
@@ -466,12 +529,12 @@ function runEdit(){
   kind();drawQs();
 }
 function drawQs(){
-  $("qn").textContent=`등록한 문제 ${QS.length}개`;$("qclr").hidden=!QS.length;
+  $("qn").textContent=`등록한 문제 ${QS.length}개`;$("qclr").hidden=$("xout").hidden=!QS.length;
   $("qs").replaceChildren(...QS.map((q,i)=>{
     const li=el("li",i===editing?"on":""),t=el("div","t"),b=(s,l,f)=>{const x=el("button","",s);x.setAttribute("aria-label",`${i+1}번 ${l}`);x.onclick=f;return x};
     const mv=d=>()=>{const j=i+d;if(j<0||j>=QS.length)return;[QS[i],QS[j]]=[QS[j],QS[i]];saveQ();runEdit.reset()};
-    t.append(el("b","",`${i+1}. ${q.q}`),el("small","",`${MODE[q.m]} · ${TYPE[q.t]} · ${q.sec}초 · ${q.pt}점 · 정답 ${q.t==="sa"?q.a:ansText(q)}`));
-    if(q.img){const im=el("img");im.alt="";getImg(q.img).then(x=>{if(x)im.src=x;else im.remove()});li.append(im)}
+    t.append(el("b","",`${i+1}. ${q.q||"(이미지 문제)"}`),el("small","",`${MODE[q.m]} · ${TYPE[q.t]} · ${q.sec}초 · ${q.pt}점 · 정답 ${q.t==="sa"?q.a:ansText(q)}${q.oi?" · 보기 이미지":""}`));
+    const th=imgIds(q)[0];if(th){const im=el("img");im.alt="";getImg(th).then(x=>{if(x)im.src=x;else im.remove()});li.append(im)}
     li.append(t,b("↑","위로",mv(-1)),b("↓","아래로",mv(1)),b("수정","수정",()=>runEdit.pick(i)),b("삭제","삭제",()=>{if(confirm(`${i+1}번 문제를 지울까요?`)){QS.splice(i,1);saveQ();runEdit.reset()}}));return li}));
 }
 
@@ -527,6 +590,8 @@ function drawChat(box){
 }
 const watchChat=(box,cb)=>onValue(query(R("chat"),limitToLast(60)),s=>{C=[];s.forEach(c=>{C.push(c.val())});drawChat(box);cb()});
 const watchImg=cb=>onValue(R("config/img"),s=>{IMG=s.val();cb()});
+const optImg=i=>IMG?.key===S.key&&isImg(IMG.o?.[i])?IMG.o[i]:null,hasOptImg=()=>S.type==="mc"&&(S.opts||[]).some((_,i)=>optImg(i));
+const picOf=(b,v)=>{const src=S.type==="mc"&&optImg(v-1);if(src){const i=el("img");i.src=src;i.alt="보기 "+v+" 이미지";b.append(i)}};
 /* 이미지는 문제보다 먼저 도착하므로 key가 맞을 때만 보여 준다 */
 function drawImg(n,on){
   const src=on&&IMG?.key===S.key&&isImg(IMG.src)?IMG.src:"";
@@ -594,7 +659,7 @@ function drawPlayer(){
   $("play").classList.toggle("myturn",mine);$("play").classList.toggle("typing",typing);
   $("buzz").hidden=!(live&&!all&&!pressed);
   const inQ=live||f==="locked"||f==="closed";
-  $("pq").textContent=inQ?S.q||"":"";$("pq").hidden=!inQ;
+  $("pq").textContent=inQ?S.q||"":"";$("pq").hidden=!inQ||!S.q;
   $("play").classList.toggle("pic",drawImg($("pimg"),inQ));
   let m="",t="";
   if(f==="gone")m="게임이 끝났어요";
@@ -616,9 +681,9 @@ function drawPlayer(){
   else t="답을 알겠으면 바로 누르세요!";
   $("pmsg").textContent=m;$("pmsg").hidden=!m;$("psub").textContent=flash||t;
   const opt=S.type!=="sa"&&(all?f==="open"||f==="locked":mine),sel=all?my:turnAns()?.v;
-  $("popts").hidden=!opt;$("popts").className=S.type==="ox"?"ox":"";
-  if(opt)redraw($("popts"),[S.key,S.opts,sel,can,mine],()=>choices().map(([v,n,x])=>{
-    const b=el("button",v===sel?"sel":"");b.append(el("b","",n));if(x)b.append(el("span","",x));b.disabled=!can;b.setAttribute("aria-pressed",v===sel);b.onclick=()=>answer(v);return b}));
+  $("popts").hidden=!opt;$("popts").className=S.type==="ox"?"ox":hasOptImg()?"pics":"";
+  if(opt)redraw($("popts"),[S.key,S.opts,sel,can,mine,hasOptImg()],()=>choices().map(([v,n,x])=>{
+    const b=el("button",v===sel?"sel":"");picOf(b,v);b.append(el("b","",n));if(x)b.append(el("span","",x));b.disabled=!can;b.setAttribute("aria-pressed",v===sel);b.onclick=()=>answer(v);return b}));
   const ok=typing||(!mine&&(f==="lobby"||f==="closed"||f==="end"||(f==="open"&&!all&&S.freeChat)));
   $("ctext").disabled=$("csend").disabled=!ok;
   $("ctext").placeholder=typing?(my?"답 바꾸기":"정답 입력"):ok?"채팅 입력":"지금은 채팅이 잠겨 있어요";
@@ -712,7 +777,7 @@ async function runHost(teams){
 }
 function drawPick(next){
   const keep=next?(S.qi??-1)+1:+$("pick").value;
-  $("pick").replaceChildren(...QS.map((q,i)=>new Option(`${i+1}번 · ${MODE[q.m]} · ${TYPE[q.t]}${q.img?" · 이미지":""}`,i)));
+  $("pick").replaceChildren(...QS.map((q,i)=>new Option(`${i+1}번 · ${MODE[q.m]} · ${TYPE[q.t]}${imgIds(q).length?" · 이미지":""}`,i)));
   $("pick").value=String(keep);if($("pick").selectedIndex<0)$("pick").value="";
 }
 const nextUp=f=>order().find(o=>!f[o.u]);
@@ -770,7 +835,7 @@ function drawHost(){
   st.className=(inQ?"q ":"")+(a?"hit":win||wins.length||end?"good":"");
   $("bigqr").hidden=$("link").hidden=!lobby;$("sideqr").hidden=lobby;
   $("round").textContent=lobby?"QR을 찍거나 방 번호로 들어오세요":inQ?`${S.round}번째 문제 · ${MODE[S.mode]} · ${S.pt}점`:end?"최종 결과":"";
-  $("qtext").hidden=!inQ;$("qtext").textContent=inQ?S.q:"";$("qtext").className=(S.q||"").length>60?"long":"";
+  $("qtext").hidden=!inQ||!S.q;$("qtext").textContent=inQ?S.q:"";$("qtext").className=(S.q||"").length>60?"long":"";
   drawImg($("qimg"),inQ);
   /* 보기 / 공개된 답 묶음 */
   const g=all&&closed?groups():{},fix=all&&closed;
@@ -778,8 +843,9 @@ function drawHost(){
   if(fix&&S.type==="sa")cards=Object.values(g).sort((x,y)=>y.us.length-x.us.length).slice(0,8).map(x=>({v:x.v,n:"",x:x.v,us:x.us}));
   $("opts").hidden=!cards.length;$("opts").className=(S.type==="ox"?"ox ":"")+(fix?"fix ":"")+(cards.some(c=>c.x.length>28)?"one":"");
   const q=closed?curQ():null;
-  redraw($("opts"),[S.key,f,cards,S.results,S.answer],()=>cards.map(c=>{
-    const ok=closed&&(all&&c.us.length?c.us.every(u=>S.results?.[u]):!!q&&judge(q,c.v)),b=el("button",ok?"ok":"");
+  const pics=cards.length>0&&hasOptImg();if(pics){$("opts").className=$("opts").className.replace("one","")+" pics";$("opts").style.setProperty("--n",cards.length)}st.classList.toggle("optpics",pics);
+  redraw($("opts"),[S.key,f,cards,S.results,S.answer,pics],()=>cards.map(c=>{
+    const ok=closed&&(all&&c.us.length?c.us.every(u=>S.results?.[u]):!!q&&judge(q,c.v)),b=el("button",ok?"ok":"");if(pics)picOf(b,c.v);
     if(c.n)b.append(el("b","",c.n));if(c.x)b.append(el("span","",c.x));
     if(fix){b.append(el("i","",c.us.length+"명"+(ok?" ✓":"")));b.title=c.us.map(u=>P[u]?.name).join(", ")+"\n누르면 정답/오답을 바꿉니다";b.onclick=()=>flip(c.us,!ok);b.disabled=!c.us.length}
     else b.tabIndex=-1;
@@ -823,8 +889,9 @@ const act={
     const i=+$("pick").value,q=QS[i];if(!q)return;
     const n=(S.round||0)+1,key="r"+n;giving=verdict=late=null;
     /* 이미지를 먼저 서버에 올린 뒤 문제를 연다. 그래야 모두 같은 때에 보고 누른다 */
-    const src=await getImg(q.img);
-    if(src||IMG){starting=true;drawHost();try{await set(R("config/img"),src?{key,src}:null)}catch{alert("이미지를 보내지 못했어요. 이미지 없이 시작합니다.")}finally{starting=false}}
+    const src=await getImg(q.img),o={};if(q.oi)for(let j=0;j<q.oi.length;j++){const x=await getImg(q.oi[j]);if(x)o[j]=x}
+    const send=src||Object.keys(o).length?{key,src:src||null,o}:null;
+    if(send||IMG){starting=true;drawHost();try{await set(R("config/img"),send)}catch{alert("이미지를 보내지 못했어요. 이미지 없이 시작합니다.")}finally{starting=false}}
     cur={...q,key};store.set("quizapp-cur-"+room,JSON.stringify(cur));
     update(R("state"),{phase:"open",round:n,key,qi:i,mode:q.m,type:q.t,q:q.q,opts:q.o||null,limit:q.sec,pt:q.pt,openAt:serverTimestamp(),turnUid:null,turnAt:null,failed:null,winUid:null,winName:null,results:null,answer:null});
   },

@@ -1,0 +1,80 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('rooms/' + $room + '/hostUid').exists()",
+            ".validate": "newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 10"
+          }
+        },
+        "buzzes": {
+          "$key": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('rooms/' + $room + '/players/' + auth.uid).exists() && root.child('rooms/' + $room + '/state/key').val() === $key && (root.child('rooms/' + $room + '/state/phase').val() === 'open' || root.child('rooms/' + $room + '/state/phase').val() === 'answering')",
+              ".validate": "newData.val() === now"
+            }
+          }
+        },
+        "chat": {
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid && (root.child('rooms/' + $room + '/state/turnUid').val() === auth.uid || root.child('rooms/' + $room + '/state/phase').val() === 'lobby' || root.child('rooms/' + $room + '/state/phase').val() === 'closed' || (root.child('rooms/' + $room + '/state/phase').val() === 'open' && root.child('rooms/' + $room + '/state/freeChat').val() === true))",
+            ".validate": "newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 100 && newData.child('name').val() === root.child('rooms/' + $room + '/players/' + auth.uid + '/name').val() && newData.child('at').val() === now"
+          }
+        }
+      }
+    },
+    "quizRooms": {
+      "$room": {
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
+        "hostUid": {
+          ".read": "auth != null"
+        },
+        "config": {
+          ".read": "auth != null"
+        },
+        "state": {
+          ".read": "auth != null"
+        },
+        "scores": {
+          ".read": "auth != null"
+        },
+        "players": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('quizRooms/' + $room + '/hostUid').exists()",
+            ".validate": "newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 10 && (!newData.child('team').exists() || (newData.child('team').isNumber() && newData.child('team').val() >= 0 && newData.child('team').val() < 6))"
+          }
+        },
+        "buzzes": {
+          ".read": "auth != null",
+          "$key": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('quizRooms/' + $room + '/players/' + auth.uid).exists() && root.child('quizRooms/' + $room + '/state/key').val() === $key && root.child('quizRooms/' + $room + '/state/mode').val() === 'buzz' && (root.child('quizRooms/' + $room + '/state/phase').val() === 'open' || root.child('quizRooms/' + $room + '/state/phase').val() === 'answering')",
+              ".validate": "newData.val() === now"
+            }
+          }
+        },
+        "answers": {
+          "$key": {
+            ".read": "auth != null && root.child('quizRooms/' + $room + '/hostUid').val() === auth.uid",
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('quizRooms/' + $room + '/players/' + auth.uid).exists() && root.child('quizRooms/' + $room + '/state/key').val() === $key && root.child('quizRooms/' + $room + '/state/mode').val() === 'all' && root.child('quizRooms/' + $room + '/state/phase').val() === 'open' && now <= root.child('quizRooms/' + $room + '/state/openAt').val() + root.child('quizRooms/' + $room + '/state/limit').val() * 1000 + 1500",
+              ".validate": "newData.child('v').isString() && newData.child('v').val().length >= 1 && newData.child('v').val().length <= 100 && newData.child('at').val() === now"
+            }
+          }
+        },
+        "chat": {
+          ".read": "auth != null",
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid && (root.child('quizRooms/' + $room + '/state/turnUid').val() === auth.uid || root.child('quizRooms/' + $room + '/state/phase').val() === 'lobby' || root.child('quizRooms/' + $room + '/state/phase').val() === 'closed' || root.child('quizRooms/' + $room + '/state/phase').val() === 'end' || (root.child('quizRooms/' + $room + '/state/phase').val() === 'open' && root.child('quizRooms/' + $room + '/state/mode').val() === 'buzz' && root.child('quizRooms/' + $room + '/state/freeChat').val() === true))",
+            ".validate": "newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 100 && newData.child('name').val() === root.child('quizRooms/' + $room + '/players/' + auth.uid + '/name').val() && newData.child('at').val() === now"
+          }
+        }
+      }
+    }
+  }
+}

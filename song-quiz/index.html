@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>노래 맞추기 버저</title>
+<meta name="theme-color" content="#1b34c4">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap">
+<style>
+:root{--blue:#1b34c4;--deep:#11207d;--line:#4159e0;--yellow:#ffd91a;--red:#f2382c;--red2:#a81810;--ink:#0b1450;--soft:#c9d2ff;--green:#19c37d;
+--disp:"Black Han Sans","Noto Sans KR",sans-serif}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--blue);color:#fff;font:16px/1.45 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+button,input{font:inherit;color:inherit}
+button{border:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+h1,h2,.disp{font-family:var(--disp);font-weight:400;line-height:1.1}
+.btn{background:var(--yellow);color:var(--ink);font-weight:900;border-radius:12px;padding:14px 22px;min-height:48px}
+.btn.line{background:none;color:#fff;border:2px solid var(--line)}
+.btn:disabled{opacity:.35;cursor:default}
+.view{height:100dvh}
+.scroll{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+/* 입장 */
+#home,#setup{display:flex;flex-direction:column;justify-content:center;gap:16px;max-width:420px;margin:auto;padding:24px;overflow:auto}
+#home h1,#setup h1{font-size:clamp(44px,14vw,64px)}
+#home label{font-weight:700;display:block}
+#home input{width:100%;margin-top:6px;padding:14px 16px;border-radius:12px;border:2px solid var(--line);background:var(--deep);font-size:20px}
+.err{color:var(--yellow);font-weight:700;min-height:1.5em}
+#setup ol{padding-left:1.3em;display:grid;gap:8px}
+/* 참가자 */
+#play{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:var(--deep)}
+.top b{font-size:18px}
+.top .pt{font-family:var(--disp);font-size:24px;color:var(--yellow);white-space:nowrap}
+#pad{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;text-align:center}
+#pmsg{font-family:var(--disp);font-size:30px;line-height:1.15}
+#psub{color:var(--soft)}
+#buzz{width:min(66vw,40dvh);aspect-ratio:1;border-radius:50%;background:var(--red);color:#fff;font:400 clamp(40px,14vw,64px)/1 var(--disp);box-shadow:0 14px 0 var(--red2),0 14px 0 10px var(--ink);margin-bottom:26px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#buzz:active{transform:translateY(10px);box-shadow:0 4px 0 var(--red2),0 4px 0 10px var(--ink)}
+#play.myturn #pad{background:var(--yellow);color:var(--ink)}
+#play.myturn #psub{color:var(--ink);font-weight:700}
+.chat{flex:1;min-height:0;padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.chat p{max-width:100%}
+.chat p b{color:var(--soft);margin-right:8px}
+.chat p.ans{background:var(--yellow);color:var(--ink);border-radius:10px;padding:6px 12px;font-weight:700;align-self:flex-start}
+.chat p.ans b{color:var(--ink)}
+.chat .empty{color:var(--soft)}
+#cform{display:flex;gap:8px;padding:10px 12px;background:var(--deep)}
+#cform input{flex:1;min-width:0;border-radius:12px;border:2px solid var(--line);background:var(--blue);padding:10px 14px;font-size:16px}
+#cform input::placeholder{color:var(--soft)}
+#play.myturn #cform input{background:#fff;color:var(--ink);border-color:var(--yellow)}
+#play.myturn #cform input::placeholder{color:#4a5285}
+/* 메인 화면 */
+#host{display:grid;grid-template:minmax(0,1fr) auto/minmax(220px,19vw) minmax(0,1fr) minmax(240px,22vw)}
+#host aside{background:var(--deep);padding:20px;display:flex;flex-direction:column;gap:14px;min-height:0}
+#host h2{font-size:24px}
+#sideqr{display:flex;gap:12px;align-items:center}
+.qr{background:#fff;border-radius:10px;padding:8px;line-height:0}
+.qr svg{width:100%;height:auto;display:block}
+#sideqr .qr{width:92px;flex:none}
+#sideqr strong{font:400 36px/1 var(--disp);color:var(--yellow);display:block}
+#score{list-style:none;padding:0;flex:1;min-height:0}
+#score li{display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--line)}
+#score .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+#score .off{opacity:.45}
+#score .s{font:400 24px/1 var(--disp);color:var(--yellow);min-width:1.4em;text-align:right}
+#score button{background:none;color:var(--soft);width:28px;height:28px;border-radius:6px;font-weight:900}
+#score button:hover{background:var(--line);color:#fff}
+#stage{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:18px;min-height:0;min-width:0;overflow:hidden}
+#stage.hit{background:var(--yellow);color:var(--ink)}
+#stage.good{background:var(--green);color:#04271a}
+#round{font-weight:900;font-size:clamp(18px,1.6vw,28px)}
+#big{font:400 clamp(48px,7.5vw,150px)/1.05 var(--disp);max-width:100%}
+#ansbox{font-weight:900;font-size:clamp(24px,3vw,56px);background:var(--ink);color:#fff;border-radius:16px;padding:14px 32px;max-width:100%}
+#note{font-size:clamp(18px,1.6vw,28px);font-weight:700}
+#bar{width:min(560px,80%);height:12px;border-radius:6px;background:#0b145033;overflow:hidden}
+#bar i{display:block;height:100%;background:var(--red);transform-origin:left}
+#order{list-style:none;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:900px}
+#order li{background:var(--ink);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;font-size:clamp(15px,1.2vw,22px);font-variant-numeric:tabular-nums}
+#order li.now{outline:4px solid var(--red)}
+#order li.fail{opacity:.5;text-decoration:line-through}
+#bigqr{width:min(46vh,30vw)}
+#link{font-size:clamp(14px,1.2vw,20px);font-weight:700;color:var(--soft)}
+#hchat{padding:0}
+#ctrl{grid-column:1/-1;background:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 20px}
+#ctrl .btn{padding:10px 18px}
+#ctrl kbd{font:inherit;opacity:.65;margin-left:6px}
+#bO{background:var(--green)}#bX{background:var(--red);color:#fff}
+#ctrl .gap{flex:1}
+#ctrl label{display:flex;gap:8px;align-items:center;min-height:44px}
+#ctrl input{width:20px;height:20px;accent-color:var(--yellow)}
+@media (max-width:800px){
+ #host{display:flex;flex-direction:column;overflow:auto}
+ #host aside{flex:none;max-height:320px}#stage{flex:none;min-height:52dvh}#ctrl{order:-1;position:sticky;top:0;z-index:2}#ctrl kbd{display:none}#bigqr{width:56vw}
+}
+#net{position:fixed;left:50%;top:8px;transform:translateX(-50%);background:var(--ink);color:var(--yellow);font-weight:700;padding:8px 16px;border-radius:10px;z-index:9}
+@media (prefers-reduced-motion:no-preference){#stage.hit #big{animation:pop .22s ease-out}@keyframes pop{from{transform:scale(.7)}}}
+</style>
+</head>
+<body>
+<div id="net" hidden>연결이 끊겼어요. 다시 연결하는 중…</div>
+
+<main id="setup" class="view" hidden>
+  <h1>설정이 필요해요</h1>
+  <p id="setupmsg"></p>
+  <ol>
+    <li>Firebase 콘솔에서 Realtime Database를 만들고 익명 로그인을 켭니다.</li>
+    <li>웹 앱을 등록해 firebaseConfig를 복사합니다.</li>
+    <li>firebase-config.js에 붙여 넣고 다시 올립니다.</li>
+  </ol>
+</main>
+
+<main id="home" class="view" hidden>
+  <h1>노래 맞추기</h1>
+  <form id="join" style="display:grid;gap:14px">
+    <label>방 번호<input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4자리 숫자"></label>
+    <label>닉네임<input id="nick" maxlength="10" autocomplete="off" placeholder="10자 이내"></label>
+    <p class="err" id="jerr" role="alert"></p>
+    <button class="btn" id="jbtn">입장하기</button>
+  </form>
+  <button class="btn line" id="mk">진행자: 메인 화면 열기</button>
+</main>
+
+<main id="play" class="view" hidden>
+  <div class="top"><b id="me"></b><span class="pt" id="mypt"></span></div>
+  <section id="pad" aria-live="polite">
+    <div id="pmsg"></div><button id="buzz">버저!</button><div id="psub"></div>
+  </section>
+  <div class="chat scroll" id="pchat"></div>
+  <form id="cform"><input id="ctext" maxlength="100" autocomplete="off" enterkeyhint="send" aria-label="채팅 입력"><button class="btn" id="csend">보내기</button></form>
+</main>
+
+<main id="host" class="view" hidden>
+  <aside>
+    <div id="sideqr"><div class="qr"></div><div>방 번호<strong class="rc"></strong></div></div>
+    <h2>점수 <span id="cnt" style="color:var(--soft)"></span></h2>
+    <ol id="score" class="scroll"></ol>
+  </aside>
+  <section id="stage" aria-live="polite">
+    <div id="round"></div>
+    <div id="bigqr" class="qr"></div>
+    <div id="big"></div>
+    <div id="link"></div>
+    <div id="bar"><i></i></div>
+    <div id="ansbox"></div>
+    <div id="note"></div>
+    <ol id="order"></ol>
+  </section>
+  <aside><h2>채팅</h2><div class="chat scroll" id="hchat"></div></aside>
+  <div id="ctrl">
+    <button class="btn" id="bS">라운드 시작<kbd>Space</kbd></button>
+    <button class="btn" id="bO">정답<kbd>O</kbd></button>
+    <button class="btn" id="bX">오답<kbd>X</kbd></button>
+    <button class="btn line" id="bP">라운드 넘기기<kbd>P</kbd></button>
+    <span class="gap"></span>
+    <label><input type="checkbox" id="free">노래 나올 때도 채팅 허용</label>
+    <button class="btn line" id="bF">전체 화면</button>
+    <button class="btn line" id="bE">게임 끝내기</button>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="firebase-config.js"></script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {getDatabase,ref,get,set,update,push,remove,onValue,onDisconnect,serverTimestamp,increment,query,limitToLast} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const $=id=>document.getElementById(id);
+const show=id=>["setup","home","play","host"].forEach(v=>$(v).hidden=v!==id);
+const cfg=typeof firebaseConfig!=="undefined"?firebaseConfig:null;
+const LIMIT=(typeof ANSWER_SECONDS!=="undefined"?ANSWER_SECONDS:15)*1000;
+const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+
+let db,uid,room,offset=0,S={},P={},SC={},B={},C=[],seen={},seq=0;
+const R=p=>ref(db,`rooms/${room}${p?"/"+p:""}`);
+const now=()=>Date.now()+offset;
+
+if(!cfg||!cfg.apiKey){$("setupmsg").textContent="firebase-config.js에 아직 값이 없습니다.";show("setup")}
+else if(!cfg.databaseURL){$("setupmsg").textContent="firebaseConfig에 databaseURL 줄이 없습니다. Realtime Database를 만든 뒤 설정을 다시 복사해 주세요.";show("setup")}
+else start();
+
+async function start(){
+  try{
+    const app=initializeApp(cfg);
+    const auth=getAuth(app);
+    db=getDatabase(app);
+    uid=(await signInAnonymously(auth)).user.uid;
+  }catch(e){
+    $("setupmsg").textContent=/operation-not-allowed|configuration-not-found/.test(e.code)?"Firebase 콘솔의 Authentication에서 '익명' 로그인을 켜 주세요.":"Firebase에 연결하지 못했습니다. ("+(e.code||e.message)+")";
+    return show("setup");
+  }
+  onValue(ref(db,".info/serverTimeOffset"),s=>offset=s.val()||0);
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get("host")){
+    room=h.get("host");
+    const v=(await get(R("hostUid")).catch(()=>null))?.val();
+    if(v===uid)return runHost();
+    history.replaceState(null,"",location.pathname);
+  }
+  $("code").value=h.get("room")||"";
+  $("nick").value=store.get("quiz-nick")||"";
+  show("home");
+}
+function watchNet(){let once=false;onValue(ref(db,".info/connected"),s=>{if(s.val())once=true;$("net").hidden=!!s.val()||!once})}
+
+/* 버저 순서: 서버 도착 시각 → 같은 1/1000초면 먼저 전달된 순서 */
+function order(){
+  return Object.entries(B).map(([u,at])=>({u,at,name:P[u]?.name||"?"})).sort((a,b)=>a.at-b.at||seen[a.u]-seen[b.u]);
+}
+let offB=null,bKey=null;
+function watchBuzz(cb){
+  if(S.key===bKey)return;
+  bKey=S.key;B={};seen={};if(offB)offB();offB=null;
+  if(bKey)offB=onValue(R("buzzes/"+bKey),s=>{B=s.val()||{};for(const u in B)if(!(u in seen))seen[u]=++seq;cb()});
+}
+function drawChat(box){
+  const stick=box.scrollHeight-box.scrollTop-box.clientHeight<60;
+  box.replaceChildren(...(C.length?C.map(m=>{const p=el("p",m.ans?"ans":"");p.append(el("b","",m.name),m.text);return p}):[el("p","empty","아직 채팅이 없어요.")]));
+  if(stick)box.scrollTop=box.scrollHeight;
+}
+const watchChat=box=>onValue(query(R("chat"),limitToLast(60)),s=>{C=[];s.forEach(c=>{C.push(c.val())});drawChat(box);if(box.id==="hchat")drawHost()});
+
+/* ───── 참가자 ───── */
+$("join").onsubmit=async e=>{
+  e.preventDefault();
+  const code=$("code").value.trim(),name=$("nick").value.trim().slice(0,10),err=t=>$("jerr").textContent=t;
+  if(!/^\d{4}$/.test(code))return err("방 번호 4자리를 입력해 주세요.");
+  if(!name)return err("닉네임을 입력해 주세요.");
+  $("jbtn").disabled=true;err("");
+  try{
+    room=code;
+    if(!(await get(R("hostUid"))).exists())return err("그런 방이 없어요. 번호를 확인해 주세요.");
+    const ps=(await get(R("players"))).val()||{};
+    if(Object.entries(ps).some(([u,p])=>u!==uid&&p.name===name))return err("이미 쓰는 닉네임이에요. 다른 이름으로 해주세요.");
+    await update(R("players/"+uid),{name,online:true});
+    store.set("quiz-nick",name);
+    history.replaceState(null,"","#room="+room);
+    runPlayer(name);
+  }catch(x){err("입장하지 못했어요. ("+(x.code||x.message)+")")}
+  finally{$("jbtn").disabled=false}
+};
+let sent=null,wasTurn=false;
+function runPlayer(name){
+  show("play");$("me").textContent=name;watchNet();
+  onValue(ref(db,".info/connected"),s=>{if(s.val()){const o=R("players/"+uid+"/online");onDisconnect(o).set(false);set(o,true).catch(()=>{})}});
+  onValue(R("players"),s=>{P=s.val()||{};drawPlayer()});
+  onValue(R("scores/"+uid),s=>$("mypt").textContent=(s.val()||0)+"점");
+  onValue(R("state"),s=>{S=s.val()||{phase:"gone"};watchBuzz(drawPlayer);drawPlayer()});
+  watchChat($("pchat"));
+  setInterval(()=>{if(S.turnUid===uid)drawPlayer()},250);
+}
+const secs=()=>Math.max(0,Math.ceil((S.turnAt+LIMIT-now())/1000));
+function drawPlayer(){
+  const mine=S.phase==="answering"&&S.turnUid===uid,pressed=sent===S.key&&!!S.key||uid in B,live=S.phase==="open"||S.phase==="answering";
+  const rank=order().findIndex(o=>o.u===uid)+1,turn=P[S.turnUid]?.name||"";
+  $("play").classList.toggle("myturn",mine);
+  $("buzz").hidden=!(live&&!pressed);
+  let m="",t="";
+  if(S.phase==="gone")m="게임이 끝났어요";
+  else if(S.phase==="lobby"){m="곧 시작해요";t="노래가 나오면 버저가 나타납니다."}
+  else if(S.phase==="closed"){m=S.winName?(S.winUid===uid?"정답! +1점":S.winName+" 정답!"):"이번 라운드 종료";t="다음 노래를 기다려 주세요."}
+  else if(mine){m="내 차례! 정답을 입력하세요";t=secs()?secs()+"초 남았어요":"시간이 지났어요"}
+  else if(pressed){
+    if(S.failed?.[uid])m="아쉬워요, 오답!";
+    else{m=sent===S.key&&!confirmed?"전송 중…":rank+"번째로 눌렀어요";t=S.phase==="answering"?turn+" 님이 답하는 중. 틀리면 다음 순서로 넘어가요.":""}
+  }else if(S.phase==="answering")t=turn+" 님이 답하는 중. 지금 누르면 다음 순서예요.";
+  else t="노래를 알겠으면 바로 누르세요!";
+  $("pmsg").textContent=m;$("pmsg").hidden=!m;$("psub").textContent=t;
+  const ok=mine||S.phase==="lobby"||S.phase==="closed"||(S.phase==="open"&&S.freeChat);
+  $("ctext").disabled=$("csend").disabled=!ok;
+  $("ctext").placeholder=mine?"정답 입력":ok?"채팅 입력":"지금은 채팅이 잠겨 있어요";
+  if(mine&&!wasTurn){$("ctext").value="";$("ctext").focus();navigator.vibrate?.([120,60,120])}
+  wasTurn=mine;
+}
+let confirmed=false;
+function hit(e){
+  e.preventDefault();
+  if(sent===S.key||!S.key||(S.phase!=="open"&&S.phase!=="answering"))return;
+  const k=sent=S.key;confirmed=false;navigator.vibrate?.(60);
+  set(R(`buzzes/${k}/${uid}`),serverTimestamp()).then(()=>{confirmed=true},()=>{if(sent===k)sent=null}).then(drawPlayer);
+  drawPlayer();
+}
+$("buzz").addEventListener("pointerdown",hit);
+$("buzz").addEventListener("click",hit);
+$("buzz").addEventListener("contextmenu",e=>e.preventDefault());
+$("cform").onsubmit=async e=>{
+  e.preventDefault();
+  const text=$("ctext").value.trim();if(!text||$("ctext").disabled)return;
+  const m={uid,name:P[uid].name,text,at:serverTimestamp()};
+  if(S.turnUid===uid)m.ans=true;
+  $("ctext").value="";
+  try{await push(R("chat"),m)}catch{if(!$("ctext").value)$("ctext").value=text}
+};
+
+/* ───── 메인 화면(진행자) ───── */
+let ac;
+function tone(fs,d,type,v=.2){
+  if(!ac)return;let t=ac.currentTime;
+  for(const f of fs){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);t+=d*.6}
+}
+const wake=()=>{try{ac=ac||new AudioContext();ac.resume()}catch{}};
+addEventListener("pointerdown",wake);addEventListener("keydown",wake);
+
+$("mk").onclick=async()=>{
+  $("mk").disabled=true;
+  for(let i=0;i<8;i++){
+    room=String(1000+Math.floor(Math.random()*9000));
+    try{
+      if((await get(R("hostUid"))).exists())continue;
+      await set(R(),{hostUid:uid,createdAt:serverTimestamp(),state:{phase:"lobby",round:0,freeChat:false}});
+      history.replaceState(null,"","#host="+room);$("mk").disabled=false;return runHost();
+    }catch(e){$("jerr").textContent="방을 만들지 못했어요. 데이터베이스 규칙을 게시했는지 확인해 주세요. ("+(e.code||e.message)+")";break}
+  }
+  $("mk").disabled=false;
+};
+function runHost(){
+  show("host");watchNet();
+  const url=location.origin+location.pathname+"#room="+room;
+  document.querySelector(".rc").textContent=room;$("link").textContent=url;
+  try{const q=qrcode(0,"M");q.addData(url);q.make();document.querySelectorAll(".qr").forEach(n=>n.innerHTML=q.createSvgTag({cellSize:4,margin:1,scalable:true}))}
+  catch{document.querySelectorAll(".qr").forEach(n=>n.hidden=true)}
+  onValue(R("players"),s=>{P=s.val()||{};drawScore();drawHost()});
+  onValue(R("scores"),s=>{SC=s.val()||{};drawScore()});
+  onValue(R("state"),s=>{S=s.val()||{phase:"gone"};$("free").checked=!!S.freeChat;watchBuzz(onBuzz);onBuzz()});
+  watchChat($("hchat"));
+  setInterval(()=>{if(S.phase==="answering")drawBar()},100);
+}
+const nextUp=f=>order().find(o=>!f[o.u]);
+let giving=null;
+function onBuzz(){
+  if(S.phase==="open"){
+    const n=nextUp(S.failed||{});
+    if(n&&giving!==S.key+n.u){giving=S.key+n.u;tone([880,880],.22,"square",.15);update(R("state"),{phase:"answering",turnUid:n.u,turnAt:serverTimestamp()}).catch(()=>giving=null)}
+  }
+  drawHost();
+}
+function drawScore(){
+  const list=Object.entries(P).map(([u,p])=>({u,...p,s:SC[u]||0})).sort((a,b)=>b.s-a.s||a.name.localeCompare(b.name,"ko"));
+  $("cnt").textContent=list.filter(p=>p.online).length+"명 접속";
+  $("score").replaceChildren(...list.map(p=>{
+    const li=el("li",p.online?"":"off"),b=(t,d,l)=>{const x=el("button","",t);x.setAttribute("aria-label",p.name+" "+l);x.onclick=()=>set(R("scores/"+p.u),increment(d));return x};
+    li.append(el("span","n",p.name),b("−",-1,"1점 빼기"),b("+",1,"1점 더하기"),el("span","s",p.s));return li}));
+}
+function drawBar(){
+  const l=Math.max(0,Math.min(1,(S.turnAt+LIMIT-now())/LIMIT));
+  $("bar").firstElementChild.style.transform=`scaleX(${l})`;
+  $("note").textContent=l?"정답 입력 "+secs()+"초":"시간 초과";
+}
+function drawHost(){
+  const a=S.phase==="answering",lobby=S.phase==="lobby",o=order(),st=$("stage");
+  st.className=a?"hit":S.phase==="closed"&&S.winName?"good":"";
+  $("bigqr").hidden=$("link").hidden=!lobby;$("sideqr").hidden=lobby;
+  $("round").textContent=lobby?"QR을 찍거나 방 번호로 들어오세요":S.phase==="gone"?"":S.round+"라운드";
+  $("big").textContent=lobby?room:a?(P[S.turnUid]?.name||""):S.phase==="open"?"버저 대기 중":S.phase==="gone"?"게임 종료":S.winName?S.winName+" 정답!":"라운드 종료";
+  const ans=a&&C.filter(m=>m.uid===S.turnUid&&m.at>=S.turnAt).pop();
+  $("ansbox").hidden=!ans;$("ansbox").textContent=ans?"“"+ans.text+"”":"";
+  $("bar").hidden=!a;
+  if(a)drawBar();else $("note").textContent=S.phase==="open"&&o.length?"아직 누르지 않은 사람에게 기회가 있어요":"";
+  $("order").replaceChildren(...o.slice(0,8).map((x,i)=>el("li",S.failed?.[x.u]?"fail":a&&x.u===S.turnUid?"now":"",`${i+1}위 ${x.name}`+(i?` +${((x.at-o[0].at)/1000).toFixed(3)}초`:""))));
+  $("bS").disabled=!(lobby||S.phase==="closed");$("bO").disabled=$("bX").disabled=!a;$("bP").disabled=!(a||S.phase==="open");
+}
+const act={
+  bS(){const n=(S.round||0)+1;giving=null;update(R("state"),{phase:"open",round:n,key:"r"+n,turnUid:null,turnAt:null,failed:null,winUid:null,winName:null})},
+  bO(){const u=S.turnUid;tone([660,880,1320],.3,"triangle",.3);update(R(),{["scores/"+u]:increment(1),"state/phase":"closed","state/winUid":u,"state/winName":P[u]?.name||"?","state/turnUid":null})},
+  bX(){tone([180,140],.4,"sawtooth",.15);const f={...S.failed,[S.turnUid]:true},n=nextUp(f);
+    update(R("state"),n?{failed:f,turnUid:n.u,turnAt:serverTimestamp()}:{failed:f,phase:"open",turnUid:null,turnAt:null})},
+  bP(){update(R("state"),{phase:"closed",turnUid:null,winUid:null,winName:null})}
+};
+for(const k in act)$(k).onclick=()=>{act[k]();$(k).blur()};
+$("free").onchange=e=>{update(R("state"),{freeChat:e.target.checked});e.target.blur()};
+$("bF").onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
+$("bE").onclick=async()=>{if(confirm("게임을 끝낼까요? 점수와 채팅이 모두 삭제됩니다.")){await remove(R());location.hash="";location.reload()}};
+addEventListener("keydown",e=>{
+  if($("host").hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  const k={Space:"bS",KeyO:"bO",KeyX:"bX",KeyP:"bP"}[e.code];
+  if(k&&!(e.code==="Space"&&/BUTTON|INPUT/.test(document.activeElement.tagName))){e.preventDefault();$(k).click()}
+});
+</script>
+</body>
+</html>

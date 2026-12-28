@@ -1,0 +1,30 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('rooms/' + $room + '/hostUid').exists()",
+            ".validate": "newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 10"
+          }
+        },
+        "buzzes": {
+          "$key": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('rooms/' + $room + '/players/' + auth.uid).exists() && root.child('rooms/' + $room + '/state/key').val() === $key && (root.child('rooms/' + $room + '/state/phase').val() === 'open' || root.child('rooms/' + $room + '/state/phase').val() === 'answering')",
+              ".validate": "newData.val() === now"
+            }
+          }
+        },
+        "chat": {
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid && (root.child('rooms/' + $room + '/state/turnUid').val() === auth.uid || root.child('rooms/' + $room + '/state/phase').val() === 'lobby' || root.child('rooms/' + $room + '/state/phase').val() === 'closed' || (root.child('rooms/' + $room + '/state/phase').val() === 'open' && root.child('rooms/' + $room + '/state/freeChat').val() === true))",
+            ".validate": "newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 100 && newData.child('name').val() === root.child('rooms/' + $room + '/players/' + auth.uid + '/name').val() && newData.child('at').val() === now"
+          }
+        }
+      }
+    }
+  }
+}

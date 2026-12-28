@@ -468,7 +468,7 @@ const watchChat=(box,cb)=>onValue(query(R("chat"),limitToLast(60)),s=>{C=[];s.fo
 /* 버저 차례인 사람이 처음 낸 답 */
 const turnAns=()=>S.phase==="answering"?C.find(m=>m.ans&&m.uid===S.turnUid&&m.at>=S.turnAt):null;
 const endAt=()=>(S.phase==="answering"?S.turnAt:S.openAt)+S.limit*1000;
-const secs=()=>Math.max(0,Math.ceil((endAt()-now())/1000));
+const secs=()=>Math.min(S.limit,Math.max(0,Math.ceil((endAt()-now())/1000)));
 const timed=()=>S.phase==="answering"||(S.phase==="open"&&S.mode==="all");
 /* 내용이 그대로면 다시 그리지 않아 누르는 중인 버튼이 사라지지 않는다 */
 const redraw=(n,sig,f)=>{sig=JSON.stringify(sig);if(n._s!==sig){n._s=sig;n.replaceChildren(...f())}};
@@ -604,24 +604,27 @@ $("mkgo").onclick=async()=>{
   const team=document.querySelector("[name=tm]:checked").value==="1",err=t=>$("merr").textContent=t;
   const names=team?[...$("tnames").children].map((x,i)=>x.value.trim()||TNAME[i]):null;
   if(names&&new Set(names).size<names.length)return err("팀 이름이 겹쳐요.");
-  $("mkgo").disabled=true;err("");
+  $("mkgo").disabled=true;err("");$("mkgo").textContent="방을 만드는 중…";
+  /* 연결이 막히면 Firebase는 오류 없이 계속 기다리므로 직접 알려 준다 */
+  const slow=setTimeout(()=>err("Firebase 서버에 연결되지 않고 있어요. 계속 시도하는 중입니다.\n오래 걸리면 새로고침하거나, 다른 와이파이나 휴대폰 핫스팟으로 바꾸고, 광고 차단 프로그램을 꺼 보세요."),7000);
+  const done=()=>{clearTimeout(slow);$("mkgo").disabled=false;$("mkgo").textContent="메인 화면 열기"};
   for(let i=0;i<8;i++){
     room=String(1000+Math.floor(Math.random()*9000));
     try{
       if((await get(R("hostUid"))).exists())continue;
       await set(R(),{hostUid:uid,createdAt:serverTimestamp(),config:{teams:names},state:{phase:"lobby",round:0,qi:-1,freeChat:false}});
-      history.replaceState(null,"","#host="+room);$("mkgo").disabled=false;return runHost();
-    }catch(e){err("방을 만들지 못했어요. 데이터베이스 규칙을 게시했는지 확인해 주세요. ("+(e.code||e.message)+")");break}
+      history.replaceState(null,"","#host="+room);await runHost(names);err("");return done();
+    }catch(e){err("방을 만들지 못했어요. ("+(e.code||e.message)+")\n새로고침한 뒤 다시 해 보세요.");break}
   }
-  $("mkgo").disabled=false;
+  done();
 };
 
 /* 현재 문제의 정답은 서버에 올리지 않고 이 브라우저에만 둔다 */
 let cur=null;
 const curQ=()=>{if(cur?.key!==S.key){try{cur=JSON.parse(store.get("quizapp-cur-"+room))}catch{cur=null}}return cur?.key===S.key?cur:null};
 
-async function runHost(){
-  T=(await get(R("config/teams")).catch(()=>null))?.val()||null;
+async function runHost(teams){
+  T=teams!==undefined?teams:(await get(R("config/teams")).catch(()=>null))?.val()||null;
   show("host");watchNet();
   const url=location.origin+location.pathname+"#room="+room;
   document.querySelector(".rc").textContent=room;$("link").textContent=url;

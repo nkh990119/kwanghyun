@@ -428,6 +428,7 @@
       // 캔버스 드래그 인터랙션 상태
       const dragState = {
         active: false,
+        rendered: false, // 이번 드래그에서 갤러리 전체 렌더링을 이미 했는지 여부
         mode: null, // 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'create'
         startX: 0,
         startY: 0,
@@ -1057,6 +1058,7 @@
 
         e.preventDefault();
         dragState.active = true;
+        dragState.rendered = false;
         dragState.mode = hit.mode;
         dragState.startX = pos.x;
         dragState.startY = pos.y;
@@ -1105,18 +1107,29 @@
           }
         } else {
           // 개별 이미지에서 드래그한 경우 해당 이미지의 개별 오버라이드 좌표로 저장
+          // 헤더와 '개별 조정됨' 배지는 오버라이드가 처음 생길 때만 바뀌므로 그때만 전체를 다시 그림
+          const isNewOverride = item.customRect === null;
           item.customRect = norm;
-          renderEditorHeader();
+          if (isNewOverride) {
+            renderEditorHeader();
+            dragState.rendered = false;
+          }
         }
 
         drawMasterCanvas();
-        renderGallery();
+        if (dragState.rendered) {
+          updateGalleryPreviews(item);
+        } else {
+          renderGallery();
+          dragState.rendered = true;
+        }
       }
 
       function onCanvasPointerUp() {
         if (!dragState.active) return;
         dragState.active = false;
         dragState.mode = null;
+        if (dragState.rendered) renderGallery();
       }
 
       /**
@@ -1307,6 +1320,21 @@
         });
 
         lucide.createIcons();
+      }
+
+      /**
+       * 드래그 중 카드를 새로 만들지 않고 썸네일과 출력 크기만 갱신
+       * (기준 이미지를 드래그하면 모든 카드, 아니면 해당 카드만)
+       */
+      function updateGalleryPreviews(draggedItem) {
+        state.images.forEach((item, index) => {
+          if (draggedItem.id !== state.masterId && item !== draggedItem) return;
+          const card = els.galleryGrid.children[index];
+          const cropPx = computeTargetRectPx(item);
+          const outRes = getOutputDimensions(cropPx);
+          renderThumbnailCanvas(card.querySelector('canvas'), item, cropPx);
+          card.querySelector('.text-blue-600').textContent = `→ ${outRes.w}×${outRes.h}`;
+        });
       }
 
       /**

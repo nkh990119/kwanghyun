@@ -190,7 +190,8 @@ const sun=new THREE.DirectionalLight(0xfff0d8,0.95);
 sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
 Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:80});
 sun.shadow.bias=-0.0015;scene.add(sun,sun.target);
-function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();Object.assign(hudCam,{left:-innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:-innerHeight/2});hudCam.updateProjectionMatrix();if(G.view)G.view()}
+let warm=3; // 첫 화면(#splash)에 가려진 동안에도 그릴 프레임 수: 셰이더·텍스처 준비용, 크기가 바뀌면 다시
+function resize(){warm=3;renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();Object.assign(hudCam,{left:-innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:-innerHeight/2});hudCam.updateProjectionMatrix();if(G.view)G.view()}
 addEventListener('resize',()=>resize());
 
 const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.8},o));
@@ -1034,6 +1035,7 @@ function frame(now){
   dimPlane.visible=G.dim>.01;if(dimPlane.visible){const d=camera.position.distanceTo(cam.look)+1.4;dimPlane.position.set(0,0,-d);dimPlane.scale.set(d*3,d*3,1);dimPlane.material.opacity=G.dim*.82}
   $('vig').style.opacity=G.dim.toFixed(3);
   sun.position.copy(cam.look).add(new V3(9,22,6));sun.target.position.copy(cam.look);
+  if(!$('splash').hidden&&--warm<0)return; // 첫 화면에 가려져 안 보일 땐 그리기만 건너뜀
   renderer.clear();renderer.render(scene,camera);
   if(gauge.visible){const W=Math.min(innerWidth*.84,380);gauge.scale.setScalar(W);gauge.position.y=-innerHeight/2+128+Math.min(34,innerHeight*.03);gauge.rotation.z=Math.sin(T*3)*.01;renderer.clearDepth();renderer.render(hud,hudCam)}
 }

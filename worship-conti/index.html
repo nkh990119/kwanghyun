@@ -6,8 +6,6 @@
   <title>찬양 콘티 송폼 & 가사 자동 정리기 (Worship Conti Manager)</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- PDF.js CDN -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Google Fonts: Pretendard / Inter -->
@@ -244,9 +242,23 @@
   </footer>
 
   <script>
-    // Initialize PDF.js worker
-    if (window.pdfjsLib) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    // PDF.js는 PDF를 올릴 때만 한 번 불러온다 (실패하면 다음 시도에서 다시 불러옴)
+    let pdfJsPromise = null;
+    function loadPdfJs() {
+      return pdfJsPromise = pdfJsPromise || new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+        script.onload = () => {
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          resolve();
+        };
+        script.onerror = () => {
+          pdfJsPromise = null;
+          script.remove();
+          reject(new Error('PDF.js를 불러오지 못했습니다.'));
+        };
+        document.head.appendChild(script);
+      });
     }
 
     // =========================================================================
@@ -275,6 +287,13 @@
       const fileInput = document.getElementById('file-input');
 
       dropzone.addEventListener('click', () => fileInput.click());
+
+      // PDF를 끌고 들어오면 놓기 전에 미리 불러온다
+      dropzone.addEventListener('dragenter', (e) => {
+        if (Array.from(e.dataTransfer.items).some((item) => item.type === 'application/pdf')) {
+          loadPdfJs().catch(() => {});
+        }
+      });
 
       dropzone.addEventListener('dragover', (e) => {
         e.preventDefault();
@@ -381,6 +400,7 @@
 
     async function processPdfFile(file) {
       try {
+        await loadPdfJs();
         const arrayBuffer = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
         const numPages = pdf.numPages;
